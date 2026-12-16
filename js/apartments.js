@@ -2107,7 +2107,7 @@ function makeFlat(num) {
         box(0, -0.109, -0.292, 0.793, 0.022, 0.541, cream)
         for (let a of [-1, 1]) box(a * 0.387, -0.019, -0.292, 0.018, 0.196, 0.541, cream)
       })
-    rounded(1.492, 0.949, 2.91, 0.917, 0.058, 0.901, F.stone)
+    const worktop = rounded(1.492, 0.949, 2.91, 0.917, 0.058, 0.901, F.stone)
     box(0.104, 1.296, 2.91, 0.032, 0.703, 1.061, F.china)
     box(0.412, 2.293, 2.91, 0.52, 1.094, 0.541, metal)
     rounded(0.578, 1.708, 2.91, 0.918, 0.121, 0.914, metal)
@@ -2326,15 +2326,15 @@ function makeFlat(num) {
         movable(chair.pivot)
       })
     }
-    // Original dining footprint, with the southwest corner clear of the prep counter.
-    const tx = 3.55,
-      tz = 2.312,
-      width = 1.826,
-      depth = 2.095
-    const left = tx - width / 2,
-      north = tz - depth / 2
-    const cut = 0.54,
-      shoulder = depth - 0.74
+    // Seat both edges of the notch against the worktop, including the bevel.
+    const width = 1.826,
+      depth = 2.095,
+      cut = 0.54,
+      shoulder = depth - 0.74,
+      bevel = 0.009
+    const left = worktop.position.x + worktop.scale.x / 2 - cut + bevel,
+      north = worktop.position.z - worktop.scale.z / 2 - shoulder - bevel,
+      tx = left + width / 2
     furnish(tx, north + shoulder / 2, width, shoulder)
     furnish(tx + cut / 2, north + (depth + shoulder) / 2, width - cut, depth - shoulder)
 
@@ -2351,8 +2351,8 @@ function makeFlat(num) {
     outline.closePath()
     const top = new T.ExtrudeGeometry(outline, {
       depth: 0.055,
-      bevelSize: 0.009,
-      bevelThickness: 0.009,
+      bevelSize: bevel,
+      bevelThickness: bevel,
       bevelSegments: 3,
       curveSegments: 8,
     })
@@ -2379,9 +2379,9 @@ function makeFlat(num) {
       bar(x, 0.853, z, x, 0.88, z, 0.063, metal)
       bar(x, 0, z, x, 0.022, z, 0.036, ink)
     }
-    diningChair(3.42, north - 0.34, PI)
-    for (const z of [1.76, 2.852]) diningChair(left + width + 0.34, z, PI / 2)
-    diningChair(3.65, north + depth + 0.34, 0)
+    diningChair(tx - 0.13, north - 0.34, PI)
+    for (const offset of [0.5, depth - 0.5]) diningChair(left + width + 0.34, north + offset, PI / 2)
+    diningChair(tx + 0.1, north + depth + 0.34, 0)
   } else {
     // Brass pendulum and enamel dial.
     at(1.235, 1.753, 0.229, 0, () => {
