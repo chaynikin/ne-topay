@@ -1,17 +1,11 @@
 import { phoneGrip } from './player.js'
-import { playerState, interior } from './state.js'
+import { playerState } from './state.js'
 import { T } from './vendor/three.js'
 
-// Model units match the logical pixels of the display. The camera pass keeps the
-// hand clear of nearby walls without changing the player's FOV or depth buffer.
-export function handset(canvas) {
-  const scene = new T.Scene(),
-    eye = new T.PerspectiveCamera(45, 1, 0.01, 5)
+// Render the device directly in the player's world and camera.
+export function handset(canvas, camera) {
   const rig = new T.Group()
-  scene.add(rig, new T.HemisphereLight(0xfff4e8, 0xb6b8d4, 1.52))
-  const key = new T.DirectionalLight(0xffebce, 2.1)
-  key.position.set(-2, 4, 3)
-  scene.add(key)
+  camera.add(rig)
   const finish = (color, metalness = 0, roughness = 0.58) =>
     new T.MeshStandardMaterial({ color, metalness, roughness })
   const rim = finish(0x9ca5b5, 0.53, 0.27),
@@ -115,50 +109,55 @@ export function handset(canvas) {
     0,
     0,
   )
-  // Convert the device from display units to metres, as used by the hand rig.
-  const metresPerPixel = 0.00019
-  chassis.scale.setScalar(metresPerPixel)
-  const pose = phoneGrip(rig)
-  const reflection = rig.clone()
-  reflection.position.set(0.03, -0.065, -0.31)
-  reflection.rotation.set(-0.065, -0.11, -0.03)
+  // Reserve near depth for the held objects, so a nearby wall cannot cut
+  // through them. Keep the world's colour buffer and normal mirror depth.
+  const hooks = new Map()
+  function begin(renderer, scene, view) {
+    if (view === camera) renderer.getContext().depthRange(0, 0.25)
+  }
+  function end(renderer, scene, view) {
+    if (view === camera) renderer.getContext().depthRange(0, 1)
+  }
+  function foreground(o) {
+    if (!o.isMesh) return
+    hooks.set(o, [o.onBeforeRender, o.onAfterRender])
+    o.onBeforeRender = begin
+    o.onAfterRender = end
+  }
   return {
     texture,
-    reflection,
-    draw(renderer, progress, clock, camera) {
-      const breath = Math.sin(clock * 1.93),
-        sway = playerState.handSway
-      pose(breath)
-      key.color.set(interior.flatWorld ? 0xffe6c9 : playerState.out ? 0xc1dbff : 0xffe9d8)
-      key.intensity = playerState.out ? 1.18 : 2.1
-      // Project the nearest active room lamp into the same view as the walking hand.
-      const lamp = interior.flatWorld?.lights.find((l) => l.visible && l.intensity > 0.01)
-      if (lamp) {
-        key.position.copy(lamp.position).applyMatrix4(camera.matrixWorldInverse)
-        key.color.lerp(lamp.color, 0.66)
-        key.intensity = T.MathUtils.clamp(lamp.intensity / Math.max(1, key.position.lengthSq()), 0.58, 2.4)
-      } else key.position.set(-2, 4, 3)
-      const canvas = renderer.domElement
-      eye.aspect = canvas.clientWidth / canvas.clientHeight
-      eye.updateProjectionMatrix()
-      rig.scale.setScalar(Math.min(0.00091, 0.00182 * eye.aspect) / metresPerPixel)
-      const dip = 1 - T.MathUtils.smoothstep(progress, 0, 1)
-      rig.position.set(0.1 * dip + 0.004 * sway, -0.91 * dip + 0.0023 * breath, -1)
-      rig.rotation.set(
-        -0.045 - 0.47 * dip,
-        -0.11 + 0.28 * dip,
-        -0.034 - 0.23 * dip + 0.004 * breath + 0.012 * sway,
+    rig,
+    update(progress, clock) {
+      rig.visible = progress > 0.38
+      if (!rig.visible) {
+        for (const [mesh, callbacks] of hooks) {
+          mesh.onBeforeRender = callbacks[0]
+          mesh.onAfterRender = callbacks[1]
+        }
+        hooks.clear()
+        phoneGrip(null)
+        return
+      }
+      const lift = T.MathUtils.smoothstep(progress, 0.38, 1)
+      const breath = Math.sin(clock * 1.93)
+      const distance = 0.335
+      // Fit the display to the current viewport without resizing the wrist.
+      const halfView = distance * Math.tan((camera.fov * Math.PI) / 360)
+      const unit = halfView * Math.min(0.00203, camera.aspect * 0.0038)
+      chassis.scale.setScalar(unit)
+      rig.position.set(
+        0.004 * playerState.handSway + 0.05 * (1 - lift),
+        0.002 * breath - halfView * 2.35 * (1 - lift),
+        -distance,
       )
-      const auto = renderer.autoClear
-      renderer.autoClear = false
-      renderer.clearDepth()
-      renderer.render(scene, eye)
-      renderer.autoClear = auto
+      rig.rotation.set(-0.045 - 0.3 * (1 - lift), -0.11, -0.034 + 0.004 * breath - 0.17 * (1 - lift))
+      phoneGrip(rig, 208 * unit, 410 * unit, 48 * unit)
+      if (!hooks.size) rig.traverse(foreground)
     },
     // Intersect the input ray with the actual animated glass in its own frame.
     point(x, y) {
-      const origin = screen.worldToLocal(new T.Vector3())
-      const ray = screen.worldToLocal(new T.Vector3(x, y, 0.5).unproject(eye)).sub(origin)
+      const origin = screen.worldToLocal(camera.getWorldPosition(new T.Vector3()))
+      const ray = screen.worldToLocal(new T.Vector3(x, y, 0.5).unproject(camera)).sub(origin)
       origin.addScaledVector(ray, -origin.z / ray.z)
       return [195 + origin.x, 400 - origin.y]
     },

@@ -793,64 +793,33 @@ function mirroredHand(parent) {
   return { hand, chains }
 }
 
-export function phoneGrip(parent) {
-  const { hand, chains } = mirroredHand(parent)
-  hand.position.set(0.075, -0.087, -0.042)
-  const a = 0.36
-  hand.rotation.setFromRotationMatrix(
-    new T.Matrix4().makeBasis(
-      new V(-Math.sin(a), -Math.cos(a), 0),
-      new V(0, 0, -1),
-      new V(Math.cos(a), -Math.sin(a), 0),
-    ),
-  )
-  hand.updateMatrix()
-  const inverse = hand.matrix.clone().invert()
-  // Orient each existing knuckle in the handset frame without stretching bones.
-  function pose(chain, directions, up) {
-    const previous = new T.Group().quaternion
-    for (const [i, bone] of chain.entries()) {
-      const aim = new V(...directions[i]).transformDirection(inverse)
-      const normal = new V(...up).transformDirection(inverse)
-      bone.quaternion.setFromRotationMatrix(new T.Matrix4().lookAt(new V(), aim, normal))
-      const q = bone.quaternion.clone()
-      bone.quaternion.premultiply(previous.invert())
-      previous.copy(q)
+// The walking wrist moves to the handset mount while the arm is below view.
+// Only joint rotations change. The mirrored scale and the bones stay untouched.
+export function phoneGrip(mount, halfWidth, halfHeight, depth) {
+  const { hand, chains } = freeRight
+  if (!mount) {
+    if (hand.parent !== arms) {
+      arms.add(hand)
+      hand.rotation.order = 'XYZ'
+      chains.forEach((chain, i) => chain.forEach((bone, j) => bone.rotation.set(...digits[i].angles[j])))
     }
+    return
   }
-  // Solve the first two links to place the last knuckles just behind the rim.
+  if (hand.parent !== mount) mount.add(hand)
+  hand.visible = true
+  hand.position.set(halfWidth + 0.032, -halfHeight + 0.009, -depth - 0.032)
+  hand.rotation.set(-PI / 2, 0, -PI / 2 - 0.55, 'ZXY')
+  // The fingertips rest across the rear, below the camera island.
   for (let i = 0; i < 4; i++) {
     const [root, middle, tip] = chains[i]
-    const start = root.position.clone().applyMatrix4(hand.matrix)
-    const target = new V(-0.048, -0.012 - i * 0.021, -0.029).sub(start)
-    const l = middle.position.length(),
-      m = tip.position.length(),
-      d = target.length()
-    const axis = target.normalize()
-    const along = Math.min(l, (l * l + d * d - m * m) / (2 * d))
-    const across = new V(0, 0.35, -1)
-    across.addScaledVector(axis, -axis.dot(across)).normalize()
-    const first = axis
-      .clone()
-      .multiplyScalar(along)
-      .addScaledVector(across, Math.sqrt(Math.max(0, l * l - along * along)))
-    const second = axis.multiplyScalar(d).sub(first)
-    pose(chains[i], [first.toArray(), second.toArray(), [-0.067, -0.15, 1]], [-1, 0, 0.2])
+    root.rotation.set(-0.19, 0.065 * (i - 1.5), 0)
+    middle.rotation.set(0.05, 0, 0)
+    tip.rotation.set(0.14, 0, 0)
   }
-  pose(
-    chains[4],
-    [
-      [0.11, 0.48, 1],
-      [-0.09, 0.65, 1],
-      [-0.37, 1, 0.43],
-    ],
-    [0, 0, 1],
-  )
-  const thumb = chains[4][0],
-    bend = thumb.rotation.x
-  return (breath) => {
-    thumb.rotation.x = bend + 0.008 * breath
-  }
+  const [base, middle, tip] = chains[4]
+  base.rotation.set(-0.91, -0.83, -0.21)
+  middle.rotation.set(-0.35, 0.27, 0)
+  tip.rotation.set(-0.32, 0.38, 0)
 }
 
 function createHands() {

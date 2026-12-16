@@ -498,7 +498,7 @@ export function tapPhone(event) {
   stamp = ''
   hits.length = 0
 }
-export function renderPhone(renderer, dt, clock) {
+export function updatePhone(dt, clock) {
   now = clock
   const open = player.equipped === 'phone'
   if (!open && !progress) return
@@ -508,7 +508,7 @@ export function renderPhone(renderer, dt, clock) {
     canvas.height = 1600
     c = canvas.getContext('2d')
     c.scale(2, 2)
-    model = handset(canvas)
+    model = handset(canvas, cam)
   }
   if (!progress) {
     home()
@@ -516,6 +516,7 @@ export function renderPhone(renderer, dt, clock) {
   }
   progress = Math.min(1, Math.max(0, progress + dt * (open ? 3.9 : -4.7)))
   player.phoneLift = progress
+  model.update(progress, clock)
   if (!progress) return
   if (now >= nextMessage || (pending && now >= pending.time)) {
     const reply = pending && now >= pending.time
@@ -541,10 +542,9 @@ export function renderPhone(renderer, dt, clock) {
     paint(minute)
     stamp = key
   }
-  model.draw(renderer, progress, clock, cam)
 }
 
-// A real-scale copy is visible only during the elevator's rear-view pass.
+// The device is already in the scene during the elevator mirror pass.
 export function phoneReflection() {
-  return model?.reflection
+  return model?.rig.visible
 }

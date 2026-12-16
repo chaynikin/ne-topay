@@ -785,7 +785,6 @@ function reflectCabin() {
   )
     return
   reflectedPhone = !!phone
-  if (phone) cam.add(phone)
   const target = r.getRenderTarget(),
     shadows = r.shadowMap.autoUpdate
   const shown = [arms, sparkles, ...mirrors.map((m) => m.glass)]
@@ -821,7 +820,6 @@ function reflectCabin() {
       r.render(scene, eye)
     }
   } finally {
-    if (phone) cam.remove(phone)
     r.setRenderTarget(target)
     r.shadowMap.autoUpdate = shadows
     shown.forEach((o, i) => (o.visible = previous[i]))

@@ -1,4 +1,4 @@
-import { renderPhone } from './phone.js'
+import { updatePhone } from './phone.js'
 import {
   $,
   presets,
@@ -379,11 +379,11 @@ function renderFrame(now) {
     playerState.reach = Math.max(0, playerState.reach - dt * 2.05)
   }
   const { nearest, o, Y, L, open } = updatePlayer(dt)
+  updatePhone(dt, clock)
 
   if (interior.flatWorld) {
     tuneInterior(elapsed)
     renderFlat(dt)
-    renderPhone(r, dt, clock)
     return
   }
   const courtyardView =
@@ -546,7 +546,6 @@ function renderFrame(now) {
   drawRadar()
   if (high) comp.render()
   else r.render(scene, cam)
-  renderPhone(r, dt, clock)
 }
 
 function initGraphics() {
