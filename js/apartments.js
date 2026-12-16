@@ -914,23 +914,28 @@ function makeFlat(num) {
   down(17.7, 0, 12.4, paper)
   across(0, 3.25, 6.3, kitchen, F.wet)
   across(3.25, old ? 3.46 : 4.1, 6.3, kitchen, hall)
-  across(old ? 4.88 : 5.56, 5.9, 6.3, kitchen, hall)
+  across(old ? 4.88 : 5.56, old ? 5.9 : 5.82, 6.3, kitchen, hall)
   across(0, 3.25, 9.6, F.wet)
   down(3.25, 6.3, 7.03, F.wet, hall)
   down(3.25, 8.41, 10.03, F.wet, hall)
   down(3.25, 11.35, 12.4, F.wet, hall)
-  // Center on the full living-room wall; stop before the kitchen-wall trim.
-  const startZ = 2.512,
-    endZ = 6.188,
-    span = endZ - startZ,
-    mid = (startZ + endZ) / 2
+  // The sofa's finished length includes the piping on its two end cushions.
+  const seatZ = 4.35
+  const sofaLength = 3.676
+  const doorWidth = sofaLength
+  const leafWidth = doorWidth / 2
+  const startZ = seatZ - leafWidth
+  const endZ = seatZ + leafWidth
+  // Each 16 cm partition has a 6 cm cavity for the 43 mm leaf and flush pulls.
   function pocket(a, b, m) {
     const Z = (a + b) / 2
     rect(5.9, Z, 0.16, b - a)
     home.walls.push(home.solid[home.solid.length - 1])
     for (const side of [-1, 1]) {
-      box(5.9 + side * 0.067, 1.42, Z, 0.026, 2.84, b - a, side < 0 ? m : wallpaper)
-      box(5.9 + side * 0.091, 0.061, Z, 0.022, 0.122, b - a, trim)
+      box(5.9 + side * 0.055, 1.42, Z, 0.05, 2.84, b - a, side < 0 ? m : wallpaper)
+      box(5.9 + side * 0.092, 0.0575, Z, 0.026, 0.115, b - a, trim)
+      box(5.9 + side * 0.09, 2.811, Z, 0.028, 0.058, b - a, cream)
+      box(5.9 + side * 0.101, 0.12, Z, 0.02, 0.022, b - a, trim)
     }
   }
   if (old) {
@@ -938,10 +943,12 @@ function makeFlat(num) {
     down(5.9, 3.65, 6.3, kitchen, wallpaper)
     down(5.9, 6.3, 8.7, hall, wallpaper)
   } else {
-    down(5.9, 0, startZ, kitchen, wallpaper)
-    partition(5.9, (endZ + 6.3) / 2, 0.16, 6.3 - endZ, kitchen, wallpaper, false)
-    pocket(6.3, 7.1, hall)
-    down(5.9, 7.1, 8.7, hall, wallpaper)
+    const pocketDepth = leafWidth + 0.01
+    down(5.9, 0, startZ - pocketDepth, kitchen, wallpaper)
+    pocket(startZ - pocketDepth, startZ, kitchen)
+    pocket(endZ, 6.3, kitchen)
+    pocket(6.3, endZ + pocketDepth, hall)
+    down(5.9, endZ + pocketDepth, 8.7, hall, wallpaper)
   }
   across(5.9, 7.64, 8.7, wallpaper, hall)
   across(9.14, 11.85, 8.7, wallpaper, hall)
@@ -1188,15 +1195,14 @@ function makeFlat(num) {
   opening('Туалет', 3.25, 10.69, 1.32, true, PI / 2)
   if (old) opening('Кухня', 5.9, 3, 1.3, true, PI / 2)
   else {
-    // Two tracks hold four leaves inside the opening at every position.
-    const leafWidth = span / 4,
-      paneSize = 0.397,
-      barSize = 0.032
-    const pitch = paneSize + barSize,
-      frame = old ? oak : cream
+    const frame = cream
+    const edgeStrip = 0.045
+    const barSize = 0.032
+    const paneSize = (leafWidth - 2 * edgeStrip - barSize) / 2
+    const pitch = paneSize + barSize
     const rt = comp.renderTarget1.clone()
     const frosted = new T.MeshStandardMaterial({
-      color: old ? 0xe0d6bc : 0xd5e7ea,
+      color: 0xd5e7ea,
       transparent: true,
       opacity: 0.55,
       roughness: 0.65,
@@ -1204,6 +1210,7 @@ function makeFlat(num) {
     })
     frosted.forceSinglePass = true
     frosted.userData.batch = true
+    frosted.userData.finish = true // Keep the glass shader when batching the leaf.
     // Composite the lit surface over a blurred view. Ordinary alpha blending
     // would mix the sharp background back into the frosted silhouettes.
     frosted.onBeforeCompile = (shader) => {
@@ -1235,53 +1242,55 @@ function makeFlat(num) {
    `,
         )
     }
-    const glass = (home.glass = { rt, panels: [], last: -1, frosted })
-    box(5.9, 2.775, mid, 0.16, 0.13, span, frame)
-    box(5.9, 0.008, mid, 0.132, 0.016, span, metal)
-    for (let i of [-1, 1]) {
-      box(5.9 + i * 0.025, 0.018, mid, 0.012, 0.014, span, ink)
-      box(5.9 + i * 0.025, 2.701, mid, 0.015, 0.034, span, metal)
-    }
-    for (const sign of [-1, 1]) {
-      box(5.9, 1.36, mid + sign * (span / 2 - 0.012), 0.16, 2.72, 0.024, frame)
-      for (const track of [0, 1]) {
-        const X = 5.9 + (track - 0.5) * 0.05,
-          offset = (track + 0.5) * leafWidth
-        at(X, 0, mid + sign * offset, -PI / 2, () => {
-          const panel = drawing.root
-          const stile = (leafWidth - paneSize) / 2
-          for (const side of [-1, 1]) {
-            box((side * (leafWidth - stile)) / 2, 1.36, 0, stile, 2.68, 0.034, frame)
-            box(side * (paneSize / 2 + 0.009), 1.36, 0, 0.014, 2.589, 0.036, metal)
-            box(0, 1.36 + side * 1.307, 0, paneSize, 0.074, 0.034, frame)
-            // Flush pulls on both sides remain targetable when the doors stack.
-            box(-sign * (leafWidth / 2 - 0.071), 1.158, side * 0.018, 0.044, 0.377, 0.004, metal)
-            box(-sign * (leafWidth / 2 - 0.071), 1.158, side * 0.0205, 0.028, 0.331, 0.002, ink)
-          }
-          for (let j = 0; j < 6; j++) {
-            obj(new T.PlaneGeometry(paneSize, paneSize), frosted, 0, 1.36 + (j - 2.5) * pitch, 0)
-            if (j < 5) box(0, 1.36 + (j - 2) * pitch, 0, paneSize, barSize, 0.031, frame)
-          }
-          movable(panel)
-          const d = {
-            name: 'Стеклянная перегородка',
-            pivot: panel,
-            sign,
-            offset,
-            travel: track ? 0 : leafWidth,
-            width: leafWidth,
-            X,
-            Z: mid,
-            slide: true,
-            p: 0,
-            goal: 0,
-          }
-          glass.panels.push(d)
-          home.leaves.push(d)
-          pose(d)
-        })
+    const X = 5.9
+    box(X, 2.775, seatZ, 0.16, 0.13, doorWidth, frame)
+    box(X, 2.701, seatZ, 0.048, 0.034, doorWidth, metal)
+    box(X, 0.008, seatZ, 0.132, 0.016, doorWidth, metal)
+    box(X, 0.018, seatZ, 0.012, 0.014, doorWidth, ink)
+
+    function makeLeaf(name, sign) {
+      const pivot = group(X, 0, seatZ + (sign * leafWidth) / 2, -PI / 2)
+      pivot.name = name
+      const parent = drawing.root
+      drawing.root = pivot
+      const height = 2.65
+      const rail = (height - 3 * paneSize - 2 * barSize) / 2
+      const inside = leafWidth - 2 * edgeStrip
+      for (const side of [-1, 1]) {
+        box((side * (leafWidth - edgeStrip)) / 2, 1.36, 0, edgeStrip, height, 0.034, frame)
+        box(0, 1.36 + (side * (height - rail)) / 2, 0, inside, rail, 0.034, frame)
+        box(0, 1.36 + (side * pitch) / 2, 0, inside, barSize, 0.032, frame)
+        // The entire recessed pull stays visible on the meeting stile when parked.
+        const pull = (-sign * (leafWidth - edgeStrip)) / 2
+        box(pull, 1.158, side * 0.018, 0.031, 0.377, 0.004, metal)
+        box(pull, 1.158, side * 0.0205, 0.019, 0.331, 0.002, ink)
+        for (const row of [-1, 0, 1]) {
+          obj(new T.PlaneGeometry(paneSize, paneSize), frosted, (side * pitch) / 2, 1.36 + row * pitch, 0)
+        }
       }
+      box(0, 1.36, 0, barSize, height - 2 * rail, 0.032, frame)
+      drawing.root = parent
+      movable(pivot)
+      const leaf = {
+        name: 'Стеклянная перегородка',
+        pivot,
+        sign,
+        X,
+        Z: seatZ,
+        width: leafWidth,
+        travel: leafWidth - edgeStrip,
+        slide: true,
+        p: 0,
+        goal: 0,
+      }
+      pose(leaf)
+      return leaf
     }
+    const leftLeaf = makeLeaf('leftLeaf', -1)
+    const rightLeaf = makeLeaf('rightLeaf', 1)
+    const panels = [leftLeaf, rightLeaf]
+    home.glass = { rt, panels, last: -1, frosted }
+    home.leaves.push(...panels)
   }
   opening('Балкон', balconyX, 0, 1.49, false, PI / 2, old, false, true)
   function feet(X, Z, w, d, h, m = oak) {
@@ -2218,8 +2227,7 @@ function makeFlat(num) {
     sofaWest = 5.98 + 0.0078371840027517,
     sofaDX = sofaWest - 6.048
   const sofaX = sofaWest + sofaW / 2,
-    seatZ = 4.35,
-    seatD = 3.676 + 2 * (0.113 - Math.fround(0.213 * 0.501 + 0.006))
+    seatD = sofaLength + 2 * (0.113 - Math.fround(0.213 * 0.501 + 0.006))
   const sofaLengthScale = seatD / 4.05
   const finish = old ? oak : cream
   function smallTable(X, Z, w, d) {
@@ -2228,7 +2236,9 @@ function makeFlat(num) {
     rounded(X, 0.63, Z, w, 0.065, d, finish)
   }
   if (!old) {
+    const footprint = home.solid.length
     couch(sofaX, seatZ, sofaW, seatD, -1, cloth)
+    home.glass.threshold = home.solid[footprint]
     // Four short leaves clear the TV console, entrance swing and wall switch.
     furnish(10.62, 8.252, 2.092, 0.612)
     shell(10.62, 1.306, 8.28, 2.092, 2.562, 0.555, PI, cream)
@@ -4228,11 +4238,13 @@ function transition(num, rope = false) {
 function pose(d) {
   const t = d.p * d.p * (3 - 2 * d.p)
   if (d.slide) {
-    const centre = d.Z + d.sign * (d.offset + t * d.travel)
-    d.pivot.position.z = centre
+    const edge = d.Z + d.sign * t * d.travel
+    const jamb = d.Z + d.sign * d.width
+    d.pivot.position.z = edge + (d.sign * d.width) / 2
+    // Only the exposed section can be touched or block the player.
     d.ax = d.bx = d.X
-    d.az = centre - d.width / 2
-    d.bz = centre + d.width / 2
+    d.az = Math.min(edge, jamb)
+    d.bz = Math.max(edge, jamb)
     return
   }
   d.pivot.rotation.y = t * d.angle
@@ -4244,15 +4256,33 @@ function pose(d) {
   d.bz = d.az - d.width * Math.sin(a)
 }
 
-// Each leaf occupies one finite span on its own track.
+// The floor-plane collider follows the visible part of each leaf.
 function hitsSlidingLeaf(d, X, Z) {
   const dx = Math.max(0, Math.abs(X - d.X) - 0.0215),
     dz = Z - clamp(Z, d.az, d.bz)
   return dx * dx + dz * dz < 0.233 ** 2
 }
 
+// The sofa is flush against this opening. Only the exposed corridor over
+// its cushions is traversable. The rest of the footprint stays solid.
+function inOpening(glass, Z) {
+  const [left, right] = glass.panels
+  return Z >= left.bz + 0.233 && Z <= right.az - 0.233
+}
+
+export function doorwayHeight(glass, X, Z) {
+  if (!glass || !inOpening(glass, Z)) return 0
+  const [back, front] = glass.threshold
+  const rise = T.MathUtils.smoothstep(X, back - 0.35, back + 0.17)
+  const seat = 1 - T.MathUtils.smoothstep(X, front - 0.21, front + 0.233)
+  return rise * seat * (0.62 + 0.29 * (1 - T.MathUtils.smoothstep(X, back + 0.18, back + 0.74)))
+}
+
 function flatClear(X, Z) {
-  for (let [a, b, c, d] of interior.flatWorld.solid) {
+  const { glass, solid } = interior.flatWorld
+  for (const bounds of solid) {
+    if (bounds === glass?.threshold && inOpening(glass, Z)) continue
+    const [a, b, c, d] = bounds
     if ((X - clamp(X, a, b)) ** 2 + (Z - clamp(Z, c, d)) ** 2 < 0.233 ** 2) return false
   }
   const bed = interior.flatWorld.studio?.bed
@@ -4331,7 +4361,7 @@ function aimFlat() {
   for (const d of interior.flatWorld.leaves) {
     if (d.slide) {
       choose(
-        rayBox(p, v, d.X, 1.36, (d.az + d.bz) / 2, 0.05, 2.72, d.width),
+        rayBox(p, v, d.X, 1.36, (d.az + d.bz) / 2, 0.06, 2.72, Math.max(0.18, d.bz - d.az)),
         d.name + ' · ' + (d.goal ? 'Закрыть' : 'Открыть'),
         () => toggleLeaf(d),
       )
@@ -4494,8 +4524,9 @@ function tickHome(dt, elapsed) {
   playerState.reach = Math.max(0, playerState.reach - dt * 2.05)
   advanceFurnishings(interior.flatWorld, dt)
   // Both leaves share one animation and reverse together on obstruction.
-  const panels = interior.flatWorld.glass?.panels,
-    first = panels?.[0]
+  const glass = interior.flatWorld.glass
+  const panels = glass?.panels
+  const first = panels?.[0]
   if (first && first.goal !== first.p) {
     const prev = first.p,
       next = clamp(prev + Math.sign(first.goal - prev) * dt * 1.32, 0, 1)
@@ -4503,14 +4534,24 @@ function tickHome(dt, elapsed) {
       panel.p = next
       pose(panel)
     }
-    // Reverse together while closing; pause an obstructed opening on either track.
-    if (panels.some((d) => d.travel && hitsSlidingLeaf(d, playerState.x, playerState.z))) {
+    // Reopen both leaves if someone is crossing the threshold.
+    const [back, front, lo, hi] = glass.threshold
+    const crossingSofa =
+      playerState.x > back - 0.233 &&
+      playerState.x < front + 0.233 &&
+      playerState.z >= lo &&
+      playerState.z <= hi
+    if (
+      next < prev &&
+      ((crossingSofa && !inOpening(glass, playerState.z)) ||
+        panels.some((d) => hitsSlidingLeaf(d, playerState.x, playerState.z)))
+    ) {
       for (const panel of panels) {
         panel.p = prev
         panel.goal = 1
         pose(panel)
       }
-      if (next < prev) say('Проход занят', 1100)
+      say('Проход занят', 1100)
     } else if (next === first.goal) sound(102, 0.12, 0.085, 'triangle', 44)
   }
   for (const d of interior.flatWorld.leaves) {

@@ -72,7 +72,7 @@ import {
   obstructed,
   inTraffic,
 } from './world.js'
-import { threshold, promptThreshold, restFrame, flatClear, aimFlat } from './apartments.js'
+import { threshold, promptThreshold, restFrame, flatClear, aimFlat, doorwayHeight } from './apartments.js'
 import { T } from './vendor/three.js'
 
 let arms,
@@ -415,7 +415,7 @@ function move(X, Z) {
 }
 
 function ground() {
-  if (interior.flatWorld) return 0
+  if (interior.flatWorld) return doorwayHeight(interior.flatWorld.glass, playerState.x, playerState.z)
   if (playerState.shop)
     return playerState.upstairs
       ? loft
