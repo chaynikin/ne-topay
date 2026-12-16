@@ -1398,6 +1398,8 @@ body:has(#touch:not([hidden])) kbd {
 
 /* The phone is drawn in the camera pass. Keep the two equipment slots reachable. */
 .holding-phone #desk {
+  /* Native tap feedback would tint the entire transparent input layer. */
+  -webkit-tap-highlight-color: transparent;
   background: transparent;
   backdrop-filter: none;
   touch-action: none;

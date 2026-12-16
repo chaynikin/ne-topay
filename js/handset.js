@@ -104,7 +104,13 @@ export function handset(canvas, camera) {
   texture.anisotropy = 4
   const screen = part(
     new T.PlaneGeometry(390, 800),
-    new T.MeshBasicMaterial({ map: texture, alphaTest: 0.5, toneMapped: false }),
+    // The unlit display multiplies linear RGB before bloom (threshold 0.86).
+    new T.MeshBasicMaterial({
+      map: texture,
+      color: new T.Color().setScalar(0.55),
+      alphaTest: 0.5,
+      toneMapped: true,
+    }),
     0,
     0,
     0,
