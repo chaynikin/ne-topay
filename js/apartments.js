@@ -2271,7 +2271,8 @@ function makeFlat(num) {
     studio.chairs = []
     function diningChair(X, Z, a) {
       const bounds = home.solid[rect(X, Z, 0.48, 0.48) - 1]
-      const chair = { X, Z, bounds, t: 0, goal: 0, dx: -0.44 * Math.sin(a), dz: -0.44 * Math.cos(a) }
+      const side = a === PI / 2
+      const chair = { X, Z, bounds, t: 0, goal: 0, dx: -0.36 * Math.sin(a), dz: -0.36 * Math.cos(a) }
       studio.chairs.push(chair)
       at(X, 0, Z, a, () => {
         for (let i of [-1, 1])
@@ -2282,9 +2283,9 @@ function makeFlat(num) {
               X + 0.17 * Math.sin(a),
               0.88,
               Z + 0.17 * Math.cos(a),
-              a === 0 ? 0.51 : 0.17,
+              side ? 0.17 : 0.51,
               0.45,
-              a === 0 ? 0.17 : 0.51,
+              side ? 0.51 : 0.17,
               () => (chair.goal ? 'Выдвинуть стул' : 'Задвинуть стул'),
               () => {
                 chair.goal = 1 - chair.goal
@@ -2325,12 +2326,36 @@ function makeFlat(num) {
         movable(chair.pivot)
       })
     }
-    // The top meets the pocket wall at x=5.82. Inset supports clear the seats.
-    furnish(5.105, 1.48, 1.43, 1.96)
-    for (const z of [0.88, 1.83]) {
-      bar(5.21, 0.04, z, 5.21, 0.88, z, 0.079, metal)
-      rounded(5.21, 0.029, z, 0.71, 0.05, 0.38, metal)
-    }
+    // Original dining footprint, with the southwest corner clear of the prep counter.
+    const tx = 3.55,
+      tz = 2.312,
+      width = 1.826,
+      depth = 2.095
+    const left = tx - width / 2,
+      north = tz - depth / 2
+    const cut = 0.54,
+      shoulder = depth - 0.74
+    furnish(tx, north + shoulder / 2, width, shoulder)
+    furnish(tx + cut / 2, north + (depth + shoulder) / 2, width - cut, depth - shoulder)
+
+    // Local XY maps to floor XZ. The bevel runs around the inside return too.
+    const outline = new T.Shape()
+    const radius = 0.055
+    outline.moveTo(0, 0)
+    outline.lineTo(width, 0)
+    outline.lineTo(width, depth)
+    outline.lineTo(cut, depth)
+    outline.lineTo(cut, shoulder + radius)
+    outline.quadraticCurveTo(cut, shoulder, cut - radius, shoulder)
+    outline.lineTo(0, shoulder)
+    outline.closePath()
+    const top = new T.ExtrudeGeometry(outline, {
+      depth: 0.055,
+      bevelSize: 0.009,
+      bevelThickness: 0.009,
+      bevelSegments: 3,
+      curveSegments: 8,
+    })
     const satinWhite = F.paint(
       '#fbfaf8',
       (c) => {
@@ -2342,9 +2367,21 @@ function makeFlat(num) {
     )
     satinWhite.roughness = 0.49
     satinWhite.userData.finish = true
-    rounded(5.105, 0.902, 1.48, 1.43, 0.099, 1.96, satinWhite)
-    for (const z of [0.84, 1.48, 2.12]) diningChair(4.04, z, -PI / 2)
-    diningChair(5.09, 2.81, 0)
+    obj(top, satinWhite, left, 0.94, north).rotation.x = PI / 2
+    // Keep the supports outside all four seat paths.
+    for (const [x, z] of [
+      [left + 0.12, north + 0.12],
+      [left + 0.12, north + shoulder - 0.12],
+      [left + width - 0.12, north + 0.12],
+      [left + width - 0.12, north + depth - 0.12],
+    ]) {
+      bar(x, 0.018, z, x, 0.88, z, 0.035, chrome)
+      bar(x, 0.853, z, x, 0.88, z, 0.063, metal)
+      bar(x, 0, z, x, 0.022, z, 0.036, ink)
+    }
+    diningChair(3.42, north - 0.34, PI)
+    for (const z of [1.76, 2.852]) diningChair(left + width + 0.34, z, PI / 2)
+    diningChair(3.65, north + depth + 0.34, 0)
   } else {
     // Brass pendulum and enamel dial.
     at(1.235, 1.753, 0.229, 0, () => {
