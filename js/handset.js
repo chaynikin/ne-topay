@@ -115,9 +115,11 @@ export function handset(canvas) {
     0,
     0,
   )
+  // Convert the device from display units to metres, as used by the hand rig.
+  const metresPerPixel = 0.00019
+  chassis.scale.setScalar(metresPerPixel)
   const pose = phoneGrip(rig)
   const reflection = rig.clone()
-  reflection.scale.setScalar(0.00019)
   reflection.position.set(0.03, -0.065, -0.31)
   reflection.rotation.set(-0.065, -0.11, -0.03)
   return {
@@ -139,7 +141,7 @@ export function handset(canvas) {
       const canvas = renderer.domElement
       eye.aspect = canvas.clientWidth / canvas.clientHeight
       eye.updateProjectionMatrix()
-      rig.scale.setScalar(Math.min(0.00091, 0.00182 * eye.aspect))
+      rig.scale.setScalar(Math.min(0.00091, 0.00182 * eye.aspect) / metresPerPixel)
       const dip = 1 - T.MathUtils.smoothstep(progress, 0, 1)
       rig.position.set(0.1 * dip + 0.004 * sway, -0.91 * dip + 0.0023 * breath, -1)
       rig.rotation.set(

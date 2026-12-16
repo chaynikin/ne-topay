@@ -66,6 +66,7 @@ import { T } from './vendor/three.js'
 
 let arms,
   hands,
+  freeRight,
   digits,
   skin,
   jointSkin,
@@ -143,87 +144,31 @@ function loftHand(sections, m, fold = 0) {
   return obj(g, m, 0, 0, 0)
 }
 
-function finger(start, angles, lengths, radius, thumb = false, collection = digits) {
+function finger(start, angles, lengths, radius, thumb = false) {
   const base = drawing.root,
     chain = []
-  const fixedGrip = collection !== digits
   lengths.forEach((len, j) => {
     const r = radius * (1 - j * 0.085)
     drawing.root = group(...(j ? [0, 0, -lengths[j - 1]] : start))
     chain.push(drawing.root)
     drawing.root.rotation.set(...angles[j])
-    if (!fixedGrip) {
-      oval(0, 0, 0, r * 1.04, r * 0.99, r * 1.05, j ? jointSkin : skin)
-      loftHand(
-        [
-          [0, r, r],
-          [-len * 0.34, r * 0.98, r * 0.93],
-          [-len * 0.75, r * 0.91, r * 0.89],
-          [-len, r * 0.84, r * 0.83],
-        ],
-        skin,
-      )
-    }
+    oval(0, 0, 0, r * 1.04, r * 0.99, r * 1.05, j ? jointSkin : skin)
+    loftHand(
+      [
+        [0, r, r],
+        [-len * 0.34, r * 0.98, r * 0.93],
+        [-len * 0.75, r * 0.91, r * 0.89],
+        [-len, r * 0.84, r * 0.83],
+      ],
+      skin,
+    )
     if (j === lengths.length - 1) {
-      if (!fixedGrip) oval(0, 0, -len, r * 0.84, r * 0.83, r * 0.82, skin)
+      oval(0, 0, -len, r * 0.84, r * 0.83, r * 0.82, skin)
       oval(0, r * 0.806, -len * 0.82, r * 0.61, r * 0.12, len * 0.38, nails)
     }
   })
-  if (fixedGrip) {
-    // When the phalanges stay curled, sweep one skin across all three joints.
-    // The local joint transforms and fingernail still follow the moving digit.
-    drawing.root = chain[0]
-    gripSurface(chain, lengths, radius)
-  }
   drawing.root = base
-  collection.push({ chain, angles, thumb })
-}
-
-function gripSurface(chain, lengths, radius) {
-  const frame = new T.Matrix4(),
-    rings = [],
-    frames = []
-  for (let j = 0; j < chain.length; j++) {
-    const bone = chain[j]
-    if (j) {
-      bone.updateMatrix()
-      frame.multiply(bone.matrix)
-    }
-    const r = radius * (1 - 0.085 * j),
-      len = lengths[j]
-    const section = (z, w, h, transform = frame) => {
-      rings.push([0, w * r, h * r])
-      frames.push(transform.clone().multiply(new T.Matrix4().makeTranslation(0, 0, -len * z)))
-    }
-    if (j === 0) section(-0.22, 0.37, 0.45)
-    if (!j) section(0, 1, 0.97)
-    section(0.28, 0.99, 0.955)
-    section(0.56, 0.96, 0.93)
-    if (j < chain.length - 1) {
-      section(0.69, 0.92, 0.89)
-      const next = chain[j + 1]
-      const middle = new T.Group()
-      middle.position.copy(next.position)
-      middle.quaternion.slerp(next.quaternion, 0.5)
-      middle.updateMatrix()
-      section(0, 0.935, 0.935, frame.clone().multiply(middle.matrix))
-    } else {
-      section(0.85, 0.91, 0.86)
-      section(1, 0.84, 0.82)
-      section(1 + (0.39 * r) / len, 0.726, 0.69)
-      section(1 + (0.69 * r) / len, 0.47, 0.44)
-      section(1 + (0.82 * r) / len, 0.01, 0.01)
-    }
-  }
-  const g = loftHand(rings, skin).geometry
-  const p = g.attributes.position,
-    v = new V(),
-    pitch = p.count / rings.length
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i).applyMatrix4(frames[Math.floor(i / pitch)])
-    p.setXYZ(i, v.x, v.y, v.z)
-  }
-  g.computeVertexNormals()
+  digits.push({ chain, angles, thumb })
 }
 
 function clear() {
@@ -714,28 +659,41 @@ function updatePlayer(dt) {
   arms.position.set(0.007 * sway, 0.005 * breath + 0.012 * bob, 0).multiplyScalar(clearance)
   arms.position.y -= clearance * 0.36 * T.MathUtils.smoothstep(playerState.phoneLift, 0, 0.49)
   playerState.handSway = sway
+  const held = playerState.equipped === 'flashlight'
+  dip = clamp(dip + (held === flashRig.visible ? -1 : 1) * dt * 6, 0, 1)
+  if (dip === 1) flashRig.visible = held
   const left = hands[0],
-    right = hands[1]
-  left.position.set(
-    -0.186 * span * (1 - 0.78 * ext),
-    -0.215 + 0.204 * ext + 0.018 * sway,
-    -0.373 - 0.211 * ext - 0.061 * sway,
-  )
-  left.rotation.set(
-    0.24 + 0.08 * sway - 0.14 * ext,
-    -0.28 + 0.23 * ext + turnY * 0.41,
-    0.47 - 0.38 * ext + 0.09 * sway,
-  )
-  right.position.set(
-    0.192 * span,
-    -0.223 + 0.055 * raise - 0.02 * sway,
-    -0.427 + 0.039 * sway + 0.014 * raise,
-  )
-  right.rotation.set(
-    0.094 - 0.044 * (1 - raise) + turnX + 0.021 * sway,
-    0.096 * span + turnY + 0.02 * sway,
-    -0.12 - 0.07 * sway,
-  )
+    torchHand = hands[1]
+  torchHand.visible = flashRig.visible
+  freeRight.hand.visible = !torchHand.visible
+  const right = torchHand.visible ? torchHand : freeRight.hand
+  // Mirror the same rest transform. Only the gait is half a cycle apart.
+  function rest(hand, side, swing, reach) {
+    hand.position.set(
+      side * 0.186 * span * (1 - 0.78 * reach),
+      -0.215 + 0.204 * reach + 0.018 * swing,
+      -0.373 - 0.211 * reach - 0.061 * swing,
+    )
+    hand.rotation.set(
+      0.24 + 0.08 * swing - 0.14 * reach,
+      side * (0.28 - 0.23 * reach) + turnY * 0.41,
+      -side * (0.47 - 0.38 * reach + 0.09 * swing),
+    )
+  }
+  rest(left, -1, sway, ext)
+  if (!torchHand.visible) rest(right, 1, -sway, 0)
+  else {
+    right.position.set(
+      0.192 * span,
+      -0.223 + 0.055 * raise - 0.02 * sway,
+      -0.427 + 0.039 * sway + 0.014 * raise,
+    )
+    right.rotation.set(
+      0.094 - 0.044 * (1 - raise) + turnX + 0.021 * sway,
+      0.096 * span + turnY + 0.02 * sway,
+      -0.12 - 0.07 * sway,
+    )
+  }
   if (interior.flatWorld?.studio && touchReach) {
     // Aim the hand along the sight ray and stop the torch just short of the surface.
     const length = clamp((interior.flatWorld.studio.reachDistance || 0.75) / clearance - 0.203, 0.219, 0.565)
@@ -748,16 +706,9 @@ function updatePlayer(dt) {
     if (i >= 5) break
     chain.forEach((bone, j) => {
       const bend = angles[j][0]
+      freeRight.chains[i][j].rotation.x = bend + (i === 0 ? 0 : 0.036 * breath)
       bone.rotation.x = i === 0 ? bend * (1 - press) - 0.012 * ext : bend - 0.16 * press + 0.036 * breath
     })
-  }
-  const held = playerState.equipped === 'flashlight'
-  dip = clamp(dip + (held === flashRig.visible ? -1 : 1) * dt * 6, 0, 1)
-  if (dip === 1) flashRig.visible = held
-  // Relax the four fingers once the handle has cleared the frame.
-  for (let i = 5; i < 9; i++) {
-    const { chain, angles } = digits[i]
-    for (let j = 1; j < chain.length; j++) chain[j].rotation.y = flashRig.visible ? angles[j][1] : 0.32
   }
   right.position.y -= 0.47 * T.MathUtils.smoothstep(dip, 0, 1)
   if (playerState.torch && !session.paused) {
@@ -825,84 +776,80 @@ function forearm(wrist, s) {
     rim(0.008 * s + j * 0.002 * s, -0.011 - j * 0.002, 0.034 + j * 0.008, 0.038 + j * 0.0015, 0.0014, cloth)
 }
 
-// The same anatomical sections and finger chains used by the walking rig.
-// Dimensions here are metres, converted once to screen units at the wrist.
+// Clone transforms only. Both poses share every vertex, material and joint
+// offset with the walking hand, including the character-specific cuff.
+function mirroredHand(parent) {
+  const source = hands[0],
+    hand = source.clone()
+  const copies = new Map()
+  function pair(a, b) {
+    copies.set(a, b)
+    a.children.forEach((child, i) => pair(child, b.children[i]))
+  }
+  pair(source, hand)
+  hand.scale.x = -1
+  parent.add(hand)
+  const chains = digits.slice(0, 5).map(({ chain }) => chain.map((b) => copies.get(b)))
+  return { hand, chains }
+}
+
 export function phoneGrip(parent) {
-  const saved = drawing.root
-  drawing.root = parent
-  const grip = group()
-  drawing.root = grip
-  grip.scale.setScalar(5250)
-  const wrist = group(0.055, -0.057, -0.034)
-  const angle = 0.47
-  wrist.rotation.setFromRotationMatrix(
+  const { hand, chains } = mirroredHand(parent)
+  hand.position.set(0.075, -0.087, -0.042)
+  const a = 0.36
+  hand.rotation.setFromRotationMatrix(
     new T.Matrix4().makeBasis(
-      new V(Math.sin(angle), Math.cos(angle), 0),
-      new V(0, 0, 1),
-      new V(Math.cos(angle), -Math.sin(angle), 0),
+      new V(-Math.sin(a), -Math.cos(a), 0),
+      new V(0, 0, -1),
+      new V(Math.cos(a), -Math.sin(a), 0),
     ),
   )
-  forearm(wrist, 1)
-  loftHand(
-    [
-      [0.005, 0.028, 0.022],
-      [-0.016, 0.031, 0.02],
-      [-0.039, 0.039, 0.017],
-      [-0.059, 0.042, 0.014],
-      [-0.072, 0.038, 0.012],
-      [-0.079, 0.024, 0.009],
-      [-0.082, 0, 0],
-    ],
-    skin,
-  )
-  oval(0.019, 0.004, -0.027, 0.017, 0.016, 0.034, skin)
-  drawing.root = grip
-  // Solve local joint rotations from contact points on the back and the rim.
-  const chains = []
-  function digit(points, r, thumb = false) {
-    const positions = points.map((p) => new V(...p).multiplyScalar(0.001))
-    const angles = [],
-      lengths = []
-    const parent = new T.Group().quaternion
-    for (let j = 0; j < positions.length - 1; j++) {
-      const a = positions[j],
-        b = positions[j + 1]
-      lengths.push(a.distanceTo(b))
-      const bone = new T.Group()
-      bone.rotation.setFromRotationMatrix(new T.Matrix4().lookAt(a, b, new V(0, 0, 1)))
-      const absolute = bone.quaternion.clone()
-      bone.quaternion.premultiply(parent.invert())
-      parent.copy(absolute)
-      angles.push([bone.rotation.x, bone.rotation.y, bone.rotation.z])
+  hand.updateMatrix()
+  const inverse = hand.matrix.clone().invert()
+  // Orient each existing knuckle in the handset frame without stretching bones.
+  function pose(chain, directions, up) {
+    const previous = new T.Group().quaternion
+    for (const [i, bone] of chain.entries()) {
+      const aim = new V(...directions[i]).transformDirection(inverse)
+      const normal = new V(...up).transformDirection(inverse)
+      bone.quaternion.setFromRotationMatrix(new T.Matrix4().lookAt(new V(), aim, normal))
+      const q = bone.quaternion.clone()
+      bone.quaternion.premultiply(previous.invert())
+      previous.copy(q)
     }
-    finger(positions[0].toArray(), angles, lengths, r * 0.001, thumb, chains)
   }
+  // Solve the first two links to place the last knuckles just behind the rim.
   for (let i = 0; i < 4; i++) {
-    const y = 2 - 19 * i
-    digit(
-      [
-        [12 - 7 * i, y - 7, -34],
-        [-20 - i * 2, y, -25],
-        [-48, y + 1, -16],
-        [-49 + i * 0.13, y + 1, 3 - i * 1.6],
-      ],
-      9.65 - i * 0.45,
-    )
+    const [root, middle, tip] = chains[i]
+    const start = root.position.clone().applyMatrix4(hand.matrix)
+    const target = new V(-0.048, -0.012 - i * 0.021, -0.029).sub(start)
+    const l = middle.position.length(),
+      m = tip.position.length(),
+      d = target.length()
+    const axis = target.normalize()
+    const along = Math.min(l, (l * l + d * d - m * m) / (2 * d))
+    const across = new V(0, 0.35, -1)
+    across.addScaledVector(axis, -axis.dot(across)).normalize()
+    const first = axis
+      .clone()
+      .multiplyScalar(along)
+      .addScaledVector(across, Math.sqrt(Math.max(0, l * l - along * along)))
+    const second = axis.multiplyScalar(d).sub(first)
+    pose(chains[i], [first.toArray(), second.toArray(), [-0.067, -0.15, 1]], [-1, 0, 0.2])
   }
-  digit(
+  pose(
+    chains[4],
     [
-      [45, -48, -31],
-      [57, -31, -12],
-      [55, -11, 5],
-      [47, 10, 12],
+      [0.11, 0.48, 1],
+      [-0.09, 0.65, 1],
+      [-0.37, 1, 0.43],
     ],
-    13.2,
-    true,
+    [0, 0, 1],
   )
-  drawing.root = saved
-  const thumb = chains[4]
+  const thumb = chains[4][0],
+    bend = thumb.rotation.x
   return (breath) => {
-    thumb.chain[0].rotation.x = thumb.angles[0][0] + 0.008 * breath
+    thumb.rotation.x = bend + 0.008 * breath
   }
 }
 
@@ -1063,6 +1010,7 @@ function createHands() {
     }
   }
 
+  freeRight = mirroredHand(arms)
   drawing.root = scene
 
   stride = 0
