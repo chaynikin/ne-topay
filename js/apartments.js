@@ -1,3 +1,4 @@
+import { courtyard } from './courtyard.js'
 import { doorRange, $, PI, V, clamp, buses, prefs, keyName } from './config.js'
 import {
   scene,
@@ -118,7 +119,12 @@ function fitTexture(tex, level) {
     pair.half.width = pair.half.height = 512
     pair.half.getContext('2d').drawImage(pair.full, 0, 0, 512, 512)
   }
-  const next = level < 2 ? pair.half : pair.full
+  if (!level && !pair.small) {
+    pair.small = document.createElement('canvas')
+    pair.small.width = pair.small.height = 256
+    pair.small.getContext('2d').drawImage(pair.half, 0, 0, 256, 256)
+  }
+  const next = level === 0 ? pair.small : level === 1 ? pair.half : pair.full
   if (tex.image !== next) {
     for (const view of pair.views) {
       view.dispose()
@@ -387,41 +393,6 @@ function finishes(old) {
     6,
   )
   lace.alphaTest = 0.38
-  const skyline = paint(
-    '#273c60',
-    (c) => {
-      let g = c.createLinearGradient(0, 0, 0, 512)
-      g.addColorStop(0, '#1c2b4d')
-      g.addColorStop(0.68, '#7f8293')
-      g.addColorStop(1, '#4c515f')
-      c.fillStyle = g
-      c.fillRect(0, 0, 512, 512)
-      for (let j = 0; j < 2; j++)
-        for (let i = 0; i < 6; i++) {
-          const X = i * 106 - j * 40,
-            Y = 140 + rnd() * 120 + j * 110
-          c.fillStyle = j ? '#222b39' : '#475063'
-          c.fillRect(X, Y, 104, 400)
-          for (let u = 0; u < 5; u++)
-            for (let v = 0; v < 12; v++) {
-              c.fillStyle = rnd() > 0.67 ? (rnd() > 0.5 ? '#eeb378' : '#fce2ad') : '#202f43'
-              c.fillRect(X + 5 + u * 20, Y + 10 + v * 22, 10, 12)
-            }
-        }
-      for (let j = 0; j < 9; j++) {
-        let X = rnd() * 512,
-          Y = 255 + rnd() * 200
-        for (let i = 0; i < 220; i++) {
-          c.fillStyle = rnd() < 0.5 ? '#152434b0' : '#182c32cc'
-          c.beginPath()
-          c.arc(X + rnd() * 75, Y + rnd() * 110, 2 + rnd() * 7, 0, 7)
-          c.fill()
-        }
-      }
-    },
-    6,
-  )
-  const night = new T.MeshBasicMaterial({ map: skyline.map, color: 0xbacdf9 })
   return {
     brocade,
     oak,
@@ -429,7 +400,6 @@ function finishes(old) {
     paper,
     rug,
     lace,
-    night,
     rnd,
     paint,
     quilt: roses('#e7c595', true),
@@ -495,7 +465,7 @@ function makeFlat(num) {
   roomScene.fog = new T.FogExp2(old ? 0x271916 : 0x493733, old ? 0.028 : 0.014)
   const home = { num, scene: roomScene, solid: [], targets: [], leaves: [], walls: [] }
   const F = finishes(old),
-    { oak, boards, paper, rug, quilt, lace, night, rnd } = F
+    { oak, boards, paper, rug, quilt, lace, rnd } = F
   // Separate furniture batches so fully occluded rooms cost no draw calls.
   const zones = (home.zones = {})
   function zone(id) {
@@ -593,7 +563,9 @@ function makeFlat(num) {
         t = v.z * 2
       q.sub(c).normalize().multiplyScalar(r).add(c)
       const a = (upright ? v.y : v.x) * 2
-      const crown = 0.034 * (1 - a * a) * (1 - t * t) + 0.006 * Math.sin(t * 26 + a * 4) * a ** 8
+      // Shallow gathers pressed into the cloth around the piping.
+      const crease = 0.009 * Math.cos(34 * t + 4 * a) * Math.pow(Math.abs(a), 6) * (1 - t * t)
+      const crown = crease + 0.034 * (1 - a * a) * (1 - t * t) + 0.006 * Math.sin(t * 26 + a * 4) * a ** 8
       if (upright) q.x += v.x * 2 * crown
       else q.y += v.y * 2 * crown
       p.setXYZ(i, q.x, q.y, q.z)
@@ -797,7 +769,16 @@ function makeFlat(num) {
     })
   }
   function paneled(w, h, s) {
-    box(0, 0, 0, w, h, 0.036, cream)
+    rounded(0, 0, 0, w, h, 0.036, cream)
+    if (h > 0.48) {
+      mould(0, 0, 0.022, w - 0.11, h - 0.125, 0.013, 0.012, 0xcac1b2)
+      rounded(0, 0, 0.019, w - 0.13, h - 0.145, 0.005, 0xe7e2d9)
+    }
+    for (const end of [-1, 1]) {
+      const x = s ? -s * (w / 2 - 0.063) : end * w * 0.16
+      const y = s ? end * 0.074 : 0
+      bar(x, y, 0.017, x, y, 0.046, 0.012, metal)
+    }
     if (h > 0.48) mould(0, 0, 0.019, w - 0.068, h - 0.083, 0.019, 0.008, cream)
     if (s) bar(-s * (w / 2 - 0.063), -0.074, 0.046, -s * (w / 2 - 0.063), 0.074, 0.046, 0.014, metal)
     else bar(-w * 0.16, 0, 0.041, w * 0.16, 0, 0.041, 0.013, metal)
@@ -1002,7 +983,13 @@ function makeFlat(num) {
     home.walls.push(home.solid[home.solid.length - 1])
     box(X, 0.398, Z, w, 0.796, 0.17, mat)
     box(X, 2.72, Z, w, 0.24, 0.17, mat)
-    box(X, 1.695, Z - 0.055, w, 1.81, 0.035, night)
+    obj(
+      new T.PlaneGeometry(w, 1.81),
+      new T.MeshBasicMaterial({ color: 0xb1c9e0, transparent: true, opacity: 0.055, depthWrite: false }),
+      X,
+      1.695,
+      Z - 0.055,
+    )
     box(X, 0.8, Z + 0.081, w + 0.14, 0.077, 0.36, cream)
     for (let i = 0; i <= 4; i++) {
       let u = X + w * (i / 4 - 0.5)
@@ -1055,13 +1042,13 @@ function makeFlat(num) {
         bar(edge, top, 0.08, edge, top, Z, 0.016, metal)
         const mesh = obj(new T.PlaneGeometry(1, 1, 72, 10), finish, 0, 0, 0)
         dynamic(mesh)
-        const rings = []
-        for (let i = 0; i < 10; i++) {
-          const loop = rim(0, top, Z, 0.031, 0.006, metal)
-          loop.rotation.y = PI / 2
-          dynamic(loop)
-          rings.push(loop)
-        }
+        // Space rigid rings independently of the changing width of the cloth.
+        const ring = new T.TorusGeometry(0.031, 0.006, 5, 16)
+        ring.rotateY(PI / 2)
+        const rings = new T.InstancedMesh(ring, metal, 10)
+        rings.position.set(0, top, Z)
+        drawing.root.add(rings)
+        dynamic(rings)
         target(
           edge,
           top - drop / 2,
@@ -1083,9 +1070,7 @@ function makeFlat(num) {
     } else {
       drapes(9.343, 0.301, 4.31, 2.568, 0.428, 0x968378)
       drapes(14.48, 0.421, 3.928, 1.824, 0.432, 0x848153)
-      bar(1.65, 2.69, 0.27, 4.95, 2.69, 0.27, 0.026, metal)
-      for (let j = 0; j < 8; j++)
-        box(3.28, 2.57 - j * 0.098, 0.145, 2.77, 0.106, 0.045, 0xae9b81).rotation.x = 0.25
+      drapes(3.28, 0.36, 3.55, 1.72, 0.35, 0x9caea6)
     }
   }
   // Local X follows the threshold. Positive Z faces the hallway for horizontal doors.
@@ -1303,10 +1288,10 @@ function makeFlat(num) {
     at(X, 0, Z, rot, () => {
       feet(0, 0, w, d, 0.15)
       box(0, h / 2 + 0.05, 0, w, h - 0.1, d, m)
-      box(0, h - 0.018, 0, w + 0.047, 0.054, d + 0.047, m)
+      rounded(0, h - 0.018, 0, w + 0.047, 0.054, d + 0.047, m)
       for (let i = 0; i < count; i++) {
         let u = w * ((i + 0.5) / count - 0.5)
-        box(u, h / 2 + 0.042, d * 0.5, w / count - 0.023, h - 0.18, 0.04, m)
+        rounded(u, h / 2 + 0.042, d * 0.5, w / count - 0.023, h - 0.18, 0.04, m)
         if (old && handles)
           mould(u, h / 2 + 0.04, d * 0.5 + 0.019, w / count - 0.107, h - 0.3, 0.026, 0.015, walnut)
         if (handles)
@@ -1456,17 +1441,38 @@ function makeFlat(num) {
     spot(X, 0.022, Z, 2.6, 2.6, 0xff8725, 0.2)
   }
   function tap(X, Y, Z) {
-    bar(X, Y, Z, X, Y + 0.309, Z, 0.024, metal)
-    bar(X, Y + 0.31, Z, X + 0.193, Y + 0.31, Z, 0.025, metal)
-    bar(X + 0.193, Y + 0.31, Z, X + 0.193, Y + 0.224, Z, 0.022, metal)
-    for (let j of [-1, 1]) bar(X, Y, Z + j * 0.117, X, Y + 0.091, Z + j * 0.117, 0.04, metal)
+    bar(X, Y, Z, X, Y + 0.234, Z, 0.024, metal)
+    arc(X + 0.0965, Y + 0.234, Z, 0.0965, 0.108, 0, PI, 0.024, metal)
+    bar(X + 0.193, Y + 0.234, Z, X + 0.193, Y + 0.208, Z, 0.029, metal)
+    for (const side of [-1, 1]) {
+      const z = Z + side * 0.117
+      bar(X, Y, z, X, Y + 0.09, z, 0.032, metal)
+      bar(X - 0.047, Y + 0.091, z, X + 0.047, Y + 0.091, z, 0.013, metal)
+      bar(X, Y + 0.091, z, X, Y + 0.107, z, 0.015, side < 0 ? 0xc14a36 : 0x436d91)
+    }
   }
   function sink(X, Z) {
     furnish(X, Z, 0.61, 0.77)
     bar(X, 0, Z, X, 0.75, Z, 0.13, cream)
-    oval(X, 0.771, Z, 0.317, 0.176, 0.395, cream)
-    oval(X, 0.884, Z, 0.265, 0.074, 0.29, 0xadaa9f)
-    oval(X, 0.959, Z, 0.045, 0.009, 0.045, metal)
+    vessel(
+      X,
+      0,
+      Z,
+      [
+        [0.129, 0.653, 0.128],
+        [0.246, 0.733, 0.326],
+        [0.314, 0.854, 0.395],
+        [0.311, 0.895, 0.394],
+        [0.262, 0.899, 0.329],
+        [0.241, 0.852, 0.307],
+        [0.179, 0.783, 0.212],
+        [0.001, 0.763, 0.001],
+      ],
+      porcelain,
+      0.72,
+    )
+    bar(X, 0.762, Z, X, 0.776, Z, 0.042, metal)
+    for (let i = -1; i <= 1; i++) bar(X + i * 0.017, 0.776, Z, X + i * 0.017, 0.78, Z, 0.005, ink)
     tap(X - 0.232, 0.9, Z)
   }
   zone('hall')
@@ -1667,6 +1673,34 @@ function makeFlat(num) {
       )
   }
   zone('bath')
+  function vanityMirror(x, y, z, angle, w, height) {
+    at(x, y, z, angle, () => {
+      rounded(0, 0, 0, w, height, 0.039, metal)
+      mould(0, 0, 0.027, w, height, 0.038, 0.029, old ? walnut : cream)
+      mould(0, 0, 0.032, w - 0.076, height - 0.076, 0.009, 0.012, old ? brass : metal)
+      const shelf = -height / 2 - 0.055
+      rounded(0, shelf, 0.093, w, 0.027, 0.175, old ? cream : metal)
+      for (const side of [-1, 1]) {
+        const u = side * w * 0.36
+        bar(u, shelf - 0.092, 0, u, shelf - 0.015, 0.117, 0.012, metal)
+        vessel(
+          u,
+          shelf + 0.014,
+          0.102,
+          [
+            [0.048, 0],
+            [0.051, 0.105],
+            [0.044, 0.133],
+            [0.02, 0.148],
+            [0.019, 0.163],
+          ],
+          side < 0 ? 0x638d84 : 0xd9b578,
+        )
+        bar(u, shelf + 0.17, 0.102, u, shelf + 0.201, 0.102, 0.023, cream)
+        rim(u, shelf + 0.054, 0.102, 0.052, 0.003, brass).rotation.x = PI / 2
+      }
+    })
+  }
   // Bath, shower rail and separate WC.
   if (old) {
     furnish(1.47, 9.065, 2.58, 0.843)
@@ -1679,7 +1713,7 @@ function makeFlat(num) {
     curtains(2.16, 8.62, 1.2, 1.93, old ? quilt : 0xe4ddcd, 18, 2.39)
     for (let j = 0; j < 8; j++) rim(1.66 + j * 0.14, 2.39, 8.62, 0.045, 0.008, brass).rotation.y = PI / 2
     sink(0.469, 7.09)
-    box(0.111, 1.637, 7.09, 0.045, 0.99, 0.749, metal)
+    vanityMirror(0.119, 1.752, 7.09, PI / 2, 0.749, 0.94)
   } else {
     furnish(1.47, 6.888, 2.58, 0.843)
     bath(6.888)
@@ -1697,7 +1731,7 @@ function makeFlat(num) {
       rounded(0.671, 0.187 + i * 0.121, 8.921, 0.627, 0.118, 0.412, i === 1 ? 0x689ba0 : cream)
     for (let a of [-1, 1])
       front('Тумба', 0.675 - a * 0.247, 0.482, 8.613, 0.484, 0.739, PI, a < 0 ? 'left' : 'right', paneled)
-    box(0.675, 0.884, 8.947, 1.024, 0.075, 0.786, cream)
+    rounded(0.675, 0.884, 8.947, 1.024, 0.075, 0.786, cream)
     vessel(
       0.675,
       0,
@@ -1717,7 +1751,7 @@ function makeFlat(num) {
     bar(0.675, 0.945, 8.91, 0.675, 0.958, 8.91, 0.039, metal)
     at(0.675, 0.92, 9.247, PI / 2, () => tap(0, 0, 0))
     tapFlow(0.675, 1.144, 9.054, 0.965, 0.675, 1.217, 9.131)
-    box(0.675, 1.879, 9.481, 0.99, 1.021, 0.056, metal)
+    vanityMirror(0.675, 1.879, 9.481, PI, 0.99, 1.021)
   }
   furnish(0.739, 10.94, 1.23, 0.793)
   rounded(0.319, 0.665, 10.94, 0.363, 0.765, 0.735, cream)
@@ -1761,14 +1795,90 @@ function makeFlat(num) {
     cover(2.083, 10.97, 0.91, 1.07, rug)
   }
   zone('kitchen')
+  // Print under a cut mat and two stepped frame profiles.
+  function wallPrint(x, y, z, angle, w, h, draw) {
+    const art = F.paint(old ? '#c3ab84' : '#f3dec2', draw, old ? 29 : 11, 512)
+    at(x, y, z, angle, () => {
+      rounded(0, 0, 0, w, h, 0.036, old ? 0xe7cea3 : cream)
+      mould(0, 0, 0.023, w, h, 0.035, 0.028, old ? oak : ink)
+      mould(0, 0, 0.027, w - 0.072, h - 0.072, 0.008, 0.01, brass)
+      obj(new T.PlaneGeometry(w - 0.166, h - 0.166), art, 0, 0, 0.02)
+    })
+  }
+  if (!old)
+    wallPrint(5.79, 1.764, 1.413, -PI / 2, 1.49, 1.127, (c) => {
+      c.fillStyle = '#cc502d'
+      c.beginPath()
+      c.ellipse(348, 156, 78, 108, 0, 0, PI * 2)
+      c.fill()
+      for (const [color, y, peak] of [
+        ['#c58150', 250, 65],
+        ['#846047', 267, 457],
+        ['#376664', 330, 119],
+        ['#1e4046', 449, 479],
+      ]) {
+        c.fillStyle = color
+        c.beginPath()
+        c.moveTo(0, y)
+        c.bezierCurveTo(peak, y - 205, peak, y + 121, 512, y - 32)
+        c.lineTo(512, 512)
+        c.lineTo(0, 512)
+        c.fill()
+      }
+      c.strokeStyle = '#edc583'
+      for (let i = 0; i < 8; i++) {
+        c.beginPath()
+        c.moveTo(0, 324 + i * 11)
+        c.bezierCurveTo(189, 514 + i * 10, 290, 276 + i * 9, 512, 350 + i * 7)
+        c.stroke()
+      }
+    })
+  else
+    wallPrint(5.78, 1.735, 1.307, -PI / 2, 0.736, 0.884, (c) => {
+      const glow = c.createRadialGradient(232, 155, 22, 222, 239, 359)
+      glow.addColorStop(0, '#ecd9b1')
+      glow.addColorStop(1, '#755641')
+      c.fillStyle = glow
+      c.fillRect(0, 0, 512, 512)
+      for (const [x, y, r] of [
+        [145, 167, 84],
+        [359, 172, 78],
+        [253, 323, 61],
+      ]) {
+        function oval(cx, cy, w, h, color) {
+          c.fillStyle = color
+          c.beginPath()
+          c.ellipse(cx, cy, w, h, 0, 0, PI * 2)
+          c.fill()
+        }
+        oval(x, y + 3 * r, 1.77 * r, 1.89 * r, '#48352d')
+        oval(x, y, r, 1.29 * r, '#44332b')
+        oval(x, y + 0.24 * r, 0.84 * r, 1.04 * r, '#dbb58a')
+        for (const side of [-1, 1]) {
+          oval(x + side * 0.34 * r, y + 0.14 * r, 0.127 * r, 0.064 * r, '#453529')
+          oval(x + side * 0.36 * r, y + 1.48 * r, 0.36 * r, 0.23 * r, '#e4ceaa')
+        }
+        oval(x, y + 0.76 * r, 0.23 * r, 0.04 * r, '#975d48')
+      }
+    })
   // Kitchen. Keep a clear channel on the east side for the pocket door.
   function chair(X, Z, angle) {
     furnish(X, Z, 0.49, 0.49)
     at(X, 0, Z, angle, () => {
       feet(0, 0, 0.46, 0.46, 0.46, old ? oak : metal)
       rounded(0, 0.46, 0, 0.46, 0.087, 0.46, old ? quilt : ink)
-      for (let i = -2; i <= 2; i++) bar(i * 0.096, 0.444, 0.183, i * 0.106, 1.021, 0.229, 0.019, oak)
-      rounded(0, 1.034, 0.219, 0.491, 0.106, 0.058, oak)
+      for (let i = -2; i <= 2; i++)
+        bar(i * 0.096, 0.444, 0.183, i * 0.106, 1.021, 0.248 - i * i * 0.0106, 0.019, oak)
+      for (const y of [0.812, 1.014]) {
+        const rail = new T.BoxGeometry(0.484, 0.099, 0.051, 14, 2, 2)
+        const pos = rail.attributes.position
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i)
+          pos.setXYZ(i, x, pos.getY(i) - x * x * 0.326, pos.getZ(i) - x * x * 0.94)
+        }
+        rail.computeVertexNormals()
+        obj(rail, oak, 0, y, 0.248)
+      }
     })
   }
   if (!old) {
@@ -1823,7 +1933,7 @@ function makeFlat(num) {
         }
     })
     furnish(0.364, 1.159, 0.488, 1.54)
-    // Stove, work surface and the main table meet at the southwest corner.
+    // Cooker and prep counter to the west of the dining aisle.
     furnish(0.578, 2.91, 0.88, 0.9)
     shell(0.578, 0.463, 2.91, 0.88, 0.926, 0.851, 0, ink)
     for (let y of [0.231, 0.447])
@@ -1884,7 +1994,7 @@ function makeFlat(num) {
         box(0, -0.109, -0.292, 0.793, 0.022, 0.541, cream)
         for (let a of [-1, 1]) box(a * 0.387, -0.019, -0.292, 0.018, 0.196, 0.541, cream)
       })
-    box(1.492, 0.949, 2.91, 0.917, 0.058, 0.901, F.stone)
+    rounded(1.492, 0.949, 2.91, 0.917, 0.058, 0.901, F.stone)
     box(0.104, 1.296, 2.91, 0.032, 0.703, 1.061, F.china)
     box(0.412, 2.293, 2.91, 0.52, 1.094, 0.541, metal)
     box(0.578, 1.708, 2.91, 0.918, 0.121, 0.914, metal)
@@ -1901,8 +2011,8 @@ function makeFlat(num) {
       bar(0.297, 0.668, 0.065, 0.297, 0.705, 0.065, 0.234, metal)
       bar(0.297, 0.7, 0.065, 0.297, 0.71, 0.065, 0.213, ink)
       for (let a of [-1, 1]) {
-        box(a * 0.547, 0.946, 0, 0.241, 0.08, 0.836, F.stone)
-        box(0, 0.946, a * 0.344, 0.853, 0.08, 0.148, F.stone)
+        rounded(a * 0.547, 0.946, 0, 0.241, 0.08, 0.836, F.stone)
+        rounded(0, 0.946, a * 0.344, 0.853, 0.08, 0.148, F.stone)
       }
       vessel(
         0,
@@ -1953,7 +2063,7 @@ function makeFlat(num) {
         bar(2.035 + j * 0.103, Y + 0.139, 5.71, 2.071 + j * 0.103, Y + 0.139, 5.71, 0.134, cream)
       bar(1.574, Y + 0.066, 5.475, 2.534, Y + 0.066, 5.475, 0.011, metal)
     }
-    box(2.054, 0.946, 5.789, 1.154, 0.08, 0.836, F.stone)
+    rounded(2.054, 0.946, 5.789, 1.154, 0.08, 0.836, F.stone)
     front('Посудомойка', 2.054, 0.491, 5.392, 1.123, 0.832, PI, 'drop', (w, h) => {
       box(0, 0, 0, w, h, 0.056, cream)
       box(0, 0.316, 0.033, 1.1, 0.121, 0.021, metal)
@@ -2046,7 +2156,7 @@ function makeFlat(num) {
       24,
     )
     function diningChair(X, Z, a) {
-      furnish(X, Z, 0.513, 0.513)
+      furnish(X, Z, 0.46, 0.46)
       at(X, 0, Z, a, () => {
         for (let i of [-1, 1])
           for (let j of [-1, 1]) bar(i * 0.219, 0.016, j * 0.219, i * 0.176, 0.431, j * 0.176, 0.023, chrome)
@@ -2070,24 +2180,29 @@ function makeFlat(num) {
         obj(g, cloth, 0, 0.794, 0.208)
       })
     }
-    furnish(2.864, 2.312, 1.826, 2.095)
-    feet(2.864, 2.312, 1.751, 2.028, 0.851, metal)
+    // Leave a 69 cm aisle past the worktop and 85 cm beside the right chairs.
+    furnish(3.55, 2.312, 1.826, 2.095)
+    feet(3.55, 2.312, 1.751, 2.028, 0.851, metal)
     const ash = oak.clone()
     ash.color.setRGB(1.87, 2.21, 2.52)
-    rounded(2.864, 0.902, 2.312, 1.826, 0.099, 2.095, ash)
-    rounded(2.864, 0.851, 2.312, 1.731, 0.044, 2.005, walnut)
-    diningChair(2.735, 0.968, PI)
-    for (let Z of [1.76, 2.852]) diningChair(4.08, Z, PI / 2)
-    diningChair(3.073, 3.663, 0)
+    rounded(3.55, 0.902, 2.312, 1.826, 0.099, 2.095, ash)
+    rounded(3.55, 0.851, 2.312, 1.731, 0.044, 2.005, walnut)
+    diningChair(3.42, 1.01, PI)
+    for (let Z of [1.76, 2.852]) diningChair(4.74, Z, PI / 2)
+    diningChair(3.65, 3.663, 0)
   } else {
     const cupboards = oak
     cabinet(0.583, 1.285, 1.75, 0.934, 0.878, cupboards, PI / 2, 3)
     cabinet(0.583, 2.514, 0.61, 0.934, 0.878, cupboards, PI / 2, 1)
-    box(0.587, 0.966, 2.514, 0.91, 0.046, 0.659, old ? oak : F.stone)
+    rounded(0.587, 0.966, 2.514, 0.91, 0.046, 0.659, old ? oak : F.stone)
     box(0.111, 1.39, 2.919, 0.039, 1.2, 4.04, F.china)
     for (let j of [0.758, 1.43, 2.102]) {
       box(0.436, 2.08, j, 0.599, 0.973, 0.651, cupboards)
-      box(0.75, 2.08, j, 0.037, 0.909, 0.605, cupboards)
+      rounded(0.75, 2.08, j, 0.037, 0.909, 0.605, cupboards)
+      at(0.771, 2.08, j, PI / 2, () => {
+        mould(0, 0, 0, 0.535, 0.841, 0.03, 0.017, walnut)
+        mould(0, 0, 0.007, 0.465, 0.77, 0.011, 0.013, brass)
+      })
       bar(0.79, 1.717, j + 0.204, 0.79, 1.953, j + 0.204, 0.018, metal)
     }
     box(0.534, 1.932, 3.336, 0.849, 0.182, 0.932, metal)
@@ -2170,7 +2285,26 @@ function makeFlat(num) {
     at(TX - 0.207, 0.885, TZ, 0, () => {
       bar(0, 0, 0, 0, 0.061, 0, 0.182, brass)
       bar(0, 0.063, 0, 0, 0.183, 0, 0.106, brass)
-      oval(0, 0.357, 0, 0.222, 0.259, 0.222, brass)
+      const urn = surfaceGrid(72, 20, (u, v) => {
+        const a = u * 2 * PI
+        const r = 0.103 + (0.119 + 0.006 * Math.cos(18 * a)) * Math.sin(v * PI) ** 0.71
+        return [r * Math.cos(a), 0.128 + 0.456 * v, r * Math.sin(a)]
+      })
+      obj(urn, brass, 0, 0, 0)
+      for (const [y, r] of [
+        [0.056, 0.174],
+        [0.167, 0.151],
+        [0.526, 0.194],
+        [0.589, 0.158],
+      ])
+        rim(0, y, 0, r, 0.009, walnut).rotation.x = PI / 2
+      const doily = surfaceGrid(96, 2, (u, v) => {
+        const a = 2 * PI * u,
+          r = 0.001 + v * (0.318 + 0.019 * Math.cos(a * 18))
+        return [r * Math.cos(a), 0, r * Math.sin(a)]
+      })
+      obj(doily, lace, 0, -0.001, 0)
+      for (const side of [-1, 1]) oval(side * 0.132, 0.606, 0, 0.023, 0.032, 0.023, walnut)
       for (let [Y, R] of [
         [0.535, 0.216],
         [0.582, 0.154],
@@ -2193,6 +2327,7 @@ function makeFlat(num) {
   zone('living')
   // Lounge
   const cloth = old ? quilt : weave(0x625b58)
+  let backFrame
   function couch(X, Z, w, d, side, m) {
     furnish(X, Z, w, d)
     for (const a of [-1, 1])
@@ -2211,9 +2346,22 @@ function makeFlat(num) {
     for (let j = 0; j < count; j++) {
       const v = Z + (j - (count - 1) / 2) * len
       pad(X - 0.106 * side, 0.536, v, w - 0.26, 0.241, len - 0.014, m)
-      pad(X + side * (w * 0.5 - 0.196), 0.926, v, 0.305, 0.776, len - 0.012, m, true).rotation.z =
-        -side * 0.136
     }
+    const sliding = !old && X === sofaX
+    at(0, 0, 0, 0, () => {
+      if (sliding) {
+        backFrame = drawing.root
+        rounded(X - 0.638, 0.496, Z, 0.125, 0.273, d - 0.48, walnut)
+        for (const z of [Z - 0.94, Z + 0.94]) {
+          bar(X - 0.65, 0.36, z, X - 0.65, 0.824, z, 0.036, metal)
+        }
+      }
+      for (let j = 0; j < count; j++) {
+        const v = Z + (j - (count - 1) / 2) * len
+        pad(X + side * (w * 0.5 - 0.196), 0.926, v, 0.305, 0.776, len - 0.012, m, true).rotation.z =
+          -side * 0.136
+      }
+    })
     for (let a of [-1, 1]) {
       const z = Z + a * (d * 0.5 - 0.113)
       pad(X, 0.548, z, w - 0.026, 0.506, 0.213, m)
@@ -2282,6 +2430,9 @@ function makeFlat(num) {
       cz = seatZ - 0.077 * sofaLengthScale
     const bedSlide = (studio.bed = {
       base,
+      backFrame,
+      backT: 0,
+      backGoal: 0,
       edge: base,
       extension,
       lo: cz - 1.626 * sofaLengthScale,
@@ -2336,7 +2487,7 @@ function makeFlat(num) {
       0.119,
       0.572,
       3.27 * sofaLengthScale,
-      'Сложить диван',
+      'Сложить спальное место',
       () => toggleSofa(bedSlide),
       () => bedSlide.t === 1,
     )
@@ -2347,7 +2498,7 @@ function makeFlat(num) {
       sofaW,
       0.726,
       seatD,
-      'Сложить диван',
+      'Сложить спальное место',
       () => toggleSofa(bedSlide),
       () => bedSlide.t === 1,
     )
@@ -2373,6 +2524,8 @@ function makeFlat(num) {
       dynamic(shelf)
     }
     plant(6.27, 2.154, 0.505, 0.77)
+    const parent = drawing.root
+    drawing.root = backFrame
     for (let j of [-1, 1])
       pad(
         6.584 + sofaDX,
@@ -2384,6 +2537,8 @@ function makeFlat(num) {
         weave(j > 0 ? 0xab6c47 : 0xe9dbc0),
         true,
       ).rotation.set(0.21, 0, 0.32)
+    drawing.root = parent
+    movable(backFrame)
     at(6.967 + sofaDX, 0.902, seatZ + 0.657 * sofaLengthScale, 0, () => {
       home.ball = drawing.root
       oval(0, 0, 0, 0.224, 0.224, 0.224, cream)
@@ -2426,21 +2581,23 @@ function makeFlat(num) {
       sofaW,
       0.885,
       seatD,
-      'Разложить диван',
+      () => (bedSlide.backGoal ? 'Разложить спальное место' : 'Выдвинуть заднюю часть дивана'),
       () => toggleSofa(bedSlide),
-      () => !bedSlide.goal && !bedSlide.t,
+      () => !bedSlide.t && !bedSlide.goal && bedSlide.backT === bedSlide.backGoal,
     )
     target(
-      6.287 + sofaDX,
-      1.087,
-      seatZ + 0.39 * sofaLengthScale,
-      0.399,
-      0.395,
-      2.752 * sofaLengthScale,
-      'Разложить диван',
-      () => toggleSofa(bedSlide),
-      () => !bedSlide.t && !bedSlide.goal,
+      sofaWest + 0.224,
+      1.091,
+      seatZ,
+      0.41,
+      0.437,
+      seatD - 0.44,
+      () => (bedSlide.backGoal ? 'Задвинуть заднюю часть дивана' : 'Выдвинуть заднюю часть дивана'),
+      () => toggleSofa(bedSlide, true),
+      () => !bedSlide.t && !bedSlide.goal && bedSlide.backT === bedSlide.backGoal,
     )
+    bedSlide.rearHit = home.targets[home.targets.length - 1]
+    bedSlide.rearX = bedSlide.rearHit.X
     target(
       6.594 + sofaDX,
       1.048,
@@ -2570,7 +2727,13 @@ function makeFlat(num) {
               let u = X + k * 0.179
               bar(u, Y, 0.123, u, Y + 0.021, 0.123, 0.074, metal)
               bar(u, Y, 0.123, u, Y + 0.173, 0.123, 0.014, metal)
-              obj(new T.CylinderGeometry(0.078, 0.039, 0.159, 8), crystal, u, Y + 0.214, 0.123)
+              const bowl = surfaceGrid(20, 5, (u, v) => {
+                const a = 2 * PI * u,
+                  r = 0.026 + 0.052 * v ** 0.63 + 0.006 * Math.cos(10 * a) * Math.sin(PI * v)
+                return [Math.cos(a) * r, 0.135 + 0.159 * v, Math.sin(a) * r]
+              })
+              obj(bowl, crystal, u, Y, 0.123)
+              rim(u, Y + 0.246, 0.123, 0.07, 0.002, brass).rotation.x = PI / 2
               rim(u, Y + 0.293, 0.123, 0.074, 0.009, cream).rotation.x = PI / 2
             }
           }
@@ -3499,8 +3662,8 @@ function makeFlat(num) {
   drawing.root = zones.kitchen
   detail(1, () => {
     if (!old) {
-      mug(2.343, 0.953, 1.564, 0x396562)
-      setting(2.62, 0.953, 1.639, PI)
+      mug(3.029, 0.953, 1.564, 0x396562)
+      setting(3.306, 0.953, 1.639, PI)
       outlet(2.236, 1.296, 6.163, PI)
       // Rail under the range hood, away from the opening oven door.
       bar(0.167, 1.503, 2.548, 0.167, 1.503, 3.282, 0.013, metal)
@@ -3517,10 +3680,10 @@ function makeFlat(num) {
   })
   detail(2, () => {
     if (!old) {
-      setting(3.372, 0.953, 2.611, PI / 2)
-      mug(3.253, 0.953, 2.187, 0xb66643)
+      setting(4.058, 0.953, 2.611, PI / 2)
+      mug(3.939, 0.953, 2.187, 0xb66643)
       vessel(
-        2.85,
+        3.536,
         0.953,
         2.084,
         [
@@ -3534,7 +3697,7 @@ function makeFlat(num) {
       )
       for (let j = 0; j < 4; j++)
         oval(
-          2.85 + 0.073 * Math.cos(j * 2),
+          3.536 + 0.073 * Math.cos(j * 2),
           1.069 + 0.013 * j,
           2.084 + 0.067 * Math.sin(j * 2),
           0.071,
@@ -3737,14 +3900,12 @@ function makeFlat(num) {
     pane.rotation.x = -PI / 2
     if (z === 0) {
       const light = point(x, 1.753, 0.672, 0xa1caff, old ? 0.94 : 1.264, 4.85)
-      if (old || x > 6) {
-        const pair = home.curtains[x > 12 ? 1 : x > 6 ? 0 : 2]
-        pair.power = light.intensity
-        pair.alpha = spill.opacity
-        pair.light = light
-        pair.spill = pane.material = spill.clone()
-        pane.position.x = pair.X
-      }
+      const pair = home.curtains[x > 12 ? 1 : x > 6 ? 0 : 2]
+      pair.power = light.intensity
+      pair.alpha = spill.opacity
+      pair.light = light
+      pair.spill = pane.material = spill.clone()
+      pane.position.x = pair.X
     }
   }
   if (old) {
@@ -3832,7 +3993,9 @@ function makeFlat(num) {
   roomScene.traverse((o) => {
     if (o.material?.map?.isCanvasTexture) home.materials.add(o.material)
   })
+  const fitView = courtyard(roomScene, num)
   home.quality = () => {
+    fitView(tier)
     for (const m of home.materials) {
       fitTexture(m.map, tier)
       if (m.bumpMap) fitTexture(m.bumpMap, tier)
@@ -3883,8 +4046,13 @@ function bedBlocks(bed, X, Z, edge) {
   return Math.hypot(X - clamp(X, bed.base, edge), Z - clamp(Z, bed.lo, bed.hi)) < 0.257
 }
 
-function toggleSofa(b) {
-  if (b.t !== b.goal) return
+function toggleSofa(b, rear = false) {
+  if (b.t !== b.goal || b.backT !== b.backGoal) return
+  if (!b.backGoal || (rear && !b.t)) {
+    b.backGoal = 1 - b.backGoal
+    sound(143, 0.49, 0.078, 'triangle', b.backGoal ? 84 : 202)
+    return
+  }
   if (!b.goal && bedBlocks(b, playerState.x, playerState.z, b.base + b.extension))
     return say('Отойдите на шаг от дивана', 1500)
   b.goal = 1 - b.goal
@@ -3892,6 +4060,14 @@ function toggleSofa(b) {
 }
 
 function moveBed(b, dt) {
+  if (b.backT !== b.backGoal) {
+    b.backT = clamp(b.backT + (b.backGoal ? 1 : -1) * dt * 1.35, 0, 1)
+    const u = T.MathUtils.smoothstep(b.backT, 0, 1)
+    b.backFrame.position.set(0.285 * u, 0.045 * Math.sin(PI * u) + 0.026 * u, 0)
+    b.rearHit.X = b.rearX + b.backFrame.position.x
+    if (b.backT === b.backGoal) sound(91, 0.102, 0.069, 'triangle', 48)
+    return
+  }
   if (b.t === b.goal) return
   const t = clamp(b.t + (b.goal ? dt : -dt) * 0.85, 0, 1)
   const edge = b.base + b.extension * T.MathUtils.smoothstep(t, 0, 0.68)
@@ -3937,7 +4113,12 @@ function drawDrape(c) {
     p.needsUpdate = true
     g.computeVertexNormals()
     g.computeBoundingSphere()
-    rings.forEach((o, i) => (o.position.x = hit.X + w * (i / 9 - 0.5)))
+    const transform = new T.Matrix4()
+    for (let i = 0; i < rings.count; i++)
+      rings.setMatrixAt(i, transform.makeTranslation(w * (i / (rings.count - 1) - 0.5), 0, 0))
+    rings.position.x = hit.X
+    rings.instanceMatrix.needsUpdate = true
+    rings.computeBoundingSphere()
   }
   if (c.light) {
     c.light.intensity = c.power * (1 - 0.905 * t)
@@ -4625,6 +4806,13 @@ function glassView(h) {
   if ((playerState.z > 6.5 && dir.z > 0.85) || (playerState.z < 0 && dir.z < -0.83)) return
   if (g.last >= 0 && clock - g.last < [0.095, 0.065, 0.033, 0.016][tier]) return
   if (playerState.x > 5.9 && (playerState.x - 5.9) * dir.x > 1.1 && Math.abs(dir.x) > 0.87) return
+  // Skip the second scene pass when both frosted surfaces lie behind the eye.
+  const behind = (x, z) =>
+    (x - cam.position.x) * dir.x +
+      (z - cam.position.z) * dir.z +
+      (dir.y > 0 ? 2.84 - cam.position.y : -cam.position.y) * dir.y <
+    -0.12
+  if (behind(0.6, 0.39) && behind(0.6, 1.93) && behind(5.9, 2.51) && behind(5.9, 6.19)) return
   const height = [48, 64, 86, 112][tier],
     width = Math.max(24, Math.round(height * cam.aspect))
   if (g.rt.width !== width || g.rt.height !== height) g.rt.setSize(width, height)
