@@ -702,13 +702,6 @@ article select {
   color: #f3efe6;
   font-size: 14px;
 }
-#sheet.phone {
-  width: min(360px, 94vw);
-  min-height: min(536px, 94dvh);
-  border: 5px solid #404247;
-  border-radius: 32px;
-  background: radial-gradient(ellipse at 10% 5%, #303543, #13161d 74%);
-}
 #sheet header,
 #sheet .line,
 #sheet .row {
@@ -773,16 +766,6 @@ article select {
   color: #181616;
   font-weight: bold;
 }
-#desk .app {
-  width: 100%;
-  justify-content: flex-start;
-  text-align: left;
-  gap: 12px;
-  padding: 13px 10px;
-  margin: 10px 0;
-  font-size: 15px;
-}
-#desk .app svg,
 #desk .line svg {
   width: 34px;
   height: 34px;
@@ -791,12 +774,6 @@ article select {
   background: #3e516b;
   color: #fff;
   flex: none;
-}
-#desk .app:first-of-type svg {
-  background: #a7332c;
-}
-#desk .app:last-of-type svg {
-  background: #2c6359;
 }
 #desk em {
   display: block;
@@ -822,12 +799,6 @@ article select {
 #desk input {
   width: 18px;
   height: 18px;
-}
-#desk .status {
-  font: 12px monospace;
-  letter-spacing: 0.08em;
-  color: #e3c08e;
-  margin: 3px 5px 16px;
 }
 #desk .note {
   font-size: 13px;
@@ -908,60 +879,11 @@ body:has(#touch:not([hidden])) kbd {
   font-weight: bold;
 }
 @media (max-height: 520px) and (min-width: 540px) {
-  #sheet.phone {
-    min-height: 0;
-    border-radius: 20px;
-  }
-  #desk .status {
-    margin: 0 6px 6px;
-  }
   #sheet header {
     margin: 0 0 6px;
   }
-  #desk .app {
-    padding: 9px 10px;
-    margin: 6px 0;
-  }
   #desk .line {
     margin: 6px 0;
-  }
-  #desk .app:last-of-type {
-    margin-bottom: 0;
-  }
-  #sheet.phone:has([data-cmd='pay']) {
-    width: min(93vw, 585px);
-    display: grid;
-    grid-template-columns: 1.05fr 1fr;
-    gap: 4px 14px;
-    align-items: center;
-  }
-  #sheet:has([data-cmd='pay']) header {
-    grid-column: span 2;
-  }
-  #sheet:has([data-cmd='pay']) .status {
-    display: none;
-  }
-  #sheet:has([data-cmd='pay']) .line:has(svg) {
-    grid-column: 1;
-    margin: 2px 0;
-  }
-  #sheet:has([data-cmd='pay']) label {
-    grid-column: 2;
-    grid-row: 2;
-  }
-  #sheet:has([data-cmd='pay']) .row {
-    grid-column: 2;
-    grid-row: 3;
-    margin: 0;
-  }
-  #sheet:has([data-cmd='pay']) .line:has(.cash) {
-    grid-column: 2;
-    grid-row: 4;
-  }
-  #sheet:has([data-cmd='pay']) .wide {
-    grid-column: 2;
-    grid-row: 5;
-    margin: 0;
   }
 }
 #hud.hiding:before {
@@ -1472,4 +1394,33 @@ body:has(#touch:not([hidden])) kbd {
 }
 #home[inert] {
   pointer-events: none;
+}
+
+/* The phone is drawn in the camera pass. Keep the two equipment slots reachable. */
+.holding-phone #desk {
+  background: transparent;
+  backdrop-filter: none;
+  touch-action: none;
+  cursor: pointer;
+}
+.holding-phone #sheet {
+  display: none;
+}
+.holding-phone :is(#hud, #shortcuts) {
+  visibility: hidden;
+}
+.holding-phone #quickSlots {
+  z-index: 7;
+  left: max(8px, env(safe-area-inset-left));
+  transform: none;
+  flex-direction: column;
+}
+.holding-phone #quickSlots button:nth-child(n + 3) {
+  display: none;
+}
+@media (max-aspect-ratio: 2/3) {
+  .holding-phone #quickSlots {
+    flex-direction: row;
+    bottom: max(4px, env(safe-area-inset-bottom));
+  }
 }

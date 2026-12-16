@@ -1,3 +1,4 @@
+import { initPhone, tapPhone, catalog, shops, useItem } from './phone.js'
 import {
   $,
   PI,
@@ -16,7 +17,7 @@ import {
   savePreferences,
 } from './config.js'
 import { menu, session, playerState, mapState, interior } from './state.js'
-import { canBloom, cam, r, controls, mobile, settings, mixLevels, uiTone, sound, play } from './main.js'
+import { beam, canBloom, cam, r, controls, mobile, settings, mixLevels, uiTone, sound, play } from './main.js'
 import {
   cars,
   requestFloor,
@@ -38,19 +39,15 @@ let tabs,
   atlas,
   closeMap,
   viewing,
-  apps,
   sheet,
   selected,
   order,
-  quiet,
-  byRope,
   speakerOn,
   notice,
   hiddenGoods,
   speakerPlaced,
   bag,
   fridge,
-  cart,
   messages,
   goods,
   icon,
@@ -442,10 +439,29 @@ function hotbar() {
   $('quickSlots').innerHTML = slots(5)
 }
 
+function equip(id) {
+  playerState.equipped = id
+  if (id !== 'flashlight') {
+    playerState.torch = false
+    beam.castShadow = false
+    $('light').classList.remove('active')
+  }
+}
 function selectSlot(i) {
-  selected = i
+  if (sheet === 'pack') {
+    selected = i
+    return
+  }
+  if (sheet === 'phone') {
+    closeSheet()
+    if (i === 1) return
+  }
+  if (sheet || session.paused || interior.crossing) return
+  if (i === 1) return showSheet('phone')
+  selected = i === 0 && playerState.equipped === 'flashlight' ? -1 : i
+  equip(selected === 0 ? 'flashlight' : null)
   hotbar()
-  if (!sheet) say(bag[i] ? goods[bag[i]][0] : 'Пустой слот', 950)
+  say(selected < 0 ? 'Фонарик убран' : goods[bag[i]]?.[0] || 'Пустой слот', 950)
 }
 
 function take(id) {
@@ -464,14 +480,27 @@ function showSheet(page) {
   session.padId = session.lookId = null
   if (document.pointerLockElement) controls.unlock()
   uiTone(566, 0.096, 0.045, 'sine', 832)
+  const phone = page === 'phone'
+  document.body.classList.toggle('holding-phone', phone)
+  if (phone || sheet === 'phone') {
+    equip(phone ? 'phone' : null)
+    selected = phone ? 1 : -1
+    hotbar()
+  }
   sheet = page
   notice = ''
   $('desk').hidden = false
+  if (phone) return
   drawSheet()
   $('sheet').scrollTop = 0
 }
 
 function closeSheet() {
+  if (sheet === 'phone') {
+    equip(null)
+    selected = -1
+  }
+  if (sheet === 'pack') selected = playerState.equipped === 'flashlight' ? 0 : -1
   sheet = ''
   $('desk').hidden = true
   hotbar()
@@ -479,102 +508,18 @@ function closeSheet() {
 }
 
 function drawSheet() {
-  const phone = apps.includes(sheet),
-    sub = phone && sheet !== 'phone',
-    id = bag[selected],
+  const id = bag[selected],
     item = goods[id]
   const title = {
     pack: 'Рюкзак',
-    phone: 'Телефон',
-    order: 'Пятёрочка Доставка',
-    clinic: 'Звонок из поликлиники',
-    chat: 'Чаты',
     stash: 'Шкаф-купе',
     fridge: 'Общий холодильник',
     sound: 'Bluetooth · Колонка',
     collect: 'Доставка',
   }[sheet]
   const pane = $('sheet')
-  pane.className = phone ? 'phone' : ''
-  let html =
-    (phone ? '<div class="status">ЗВЁЗДНАЯ &nbsp; LTE ▴ &nbsp; ▰</div>' : '') +
-    '<header>' +
-    (sub ? btn('phone', '‹') : '') +
-    '<div id="sheetTitle">' +
-    title +
-    '</div>' +
-    btn('close', '×') +
-    '</header>'
-  if (sheet === 'phone') {
-    html += line('Квартира № 152', money())
-    for (const [a, d, n, t] of [
-      [
-        'order',
-        'M2 4h3l3 12h11l3-9H6M10 20h1m6 0h1',
-        'Пятёрочка Доставка',
-        order ? (order.time > 0 ? 'Курьер уже в пути' : 'Заказ доставлен') : 'Еда и напитки',
-      ],
-      [
-        'clinic',
-        'M4 3h5l1 5-3 2q2 5 7 7l2-3 5 1v5Q6 23 4 3',
-        'Звонок из поликлиники',
-        interior.distraction ? 'Линия занята' : 'Позвонить в квартиру № 145',
-      ],
-      ['chat', 'M3 4h18v13H9l-6 4zM7 9h10m-10 4h6', 'Чаты', 'Наша компания · ' + messages.length],
-    ])
-      html += btn(a, icon(d) + '<span>' + n + '<em>' + t + '</em></span>', 'app')
-  } else if (sheet === 'order') {
-    if (order)
-      html +=
-        '<p><b>' +
-        (order.time ? 'Курьер в пути' : 'Можно забирать') +
-        '</b>' +
-        (order.rope ? 'На балконе' : 'У входной двери') +
-        ' · кв. 152<br>' +
-        (order.quiet ? 'Не звонить в домофон' : 'Со звонком') +
-        '</p>' +
-        order.food.map((k) => line(goods[k][0])).join('')
-    else {
-      for (let k of Object.keys(goods).filter((k) => goods[k][3])) {
-        const [name, , , price, path] = goods[k]
-        html += line(
-          icon(path),
-          '<strong>' + name + '<em>' + price + ' ₽</em></strong>',
-          btn('minus ' + k, '−', '', !cart[k]),
-          cart[k] || 0,
-          btn('plus ' + k, '+', '', cartSize() >= 10),
-        )
-      }
-      html +=
-        '<label>Не звонить в домофон<input id="quiet" type="checkbox" ' +
-        (quiet ? 'checked' : '') +
-        '></label>'
-      html += row(
-        btn('door', 'К двери', !byRope ? 'chosen' : ''),
-        btn('rope', 'На верёвке через балкон', byRope ? 'chosen' : ''),
-      )
-      html +=
-        line('Кв. 152 · Баланс', money()) +
-        btn(
-          'pay',
-          cost() > interior.balance ? 'Недостаточно средств' : 'Заказать · ' + cost() + ' ₽',
-          'wide',
-          !cost() || cost() > interior.balance,
-        )
-    }
-  } else if (sheet === 'clinic') {
-    html +=
-      '<p>В прихожей квартиры № 145 зазвонит телефон. Бабушка выйдет из спальни, чтобы ответить.</p>' +
-      btn('call', interior.distraction ? 'Линия занята' : 'Позвонить', 'wide', !!interior.distraction)
-  } else if (sheet === 'chat') {
-    html +=
-      line('Наша компания') +
-      messages
-        .slice(-8)
-        .reverse()
-        .map(([n, t]) => '<p><b>' + n + '</b>' + t + '</p>')
-        .join('')
-  } else if (sheet === 'pack') {
+  let html = '<header>' + '<div id="sheetTitle">' + title + '</div>' + btn('close', '×') + '</header>'
+  if (sheet === 'pack') {
     html +=
       line(
         bag.filter(Boolean).length +
@@ -589,12 +534,13 @@ function drawSheet() {
     html += item
       ? '<p><b>' + item[0] + '</b>' + item[1] + ' кг &nbsp; · &nbsp; Шум ' + item[2] + ' / 5</p>'
       : '<p>Пустой слот</p>'
-    if (id) {
-      if (item[3]) html += btn('eat', id === 'water' || id === 'energy' ? 'Выпить' : 'Съесть', 'wide')
+    if (selected >= 2 && id) {
+      if (catalog[id]?.effect) html += btn('apply', catalog[id].effect, 'wide')
+      else if (item[3]) html += btn('eat', id === 'water' || id === 'energy' ? 'Выпить' : 'Съесть', 'wide')
       if (id === 'speaker') html += btn('music', speakerOn ? 'Выключить колонку' : 'Включить колонку', 'wide')
       html +=
         line('Поменять местами со слотом') +
-        row(...[0, 1, 2, 3, 4].map((i) => btn('swap ' + i, i + 1, '', selected === i)))
+        row(...[2, 3, 4].map((i) => btn('swap ' + i, i + 1, '', selected === i)))
     }
   } else if (sheet === 'sound') {
     html +=
@@ -615,7 +561,12 @@ function drawSheet() {
       html += line(fridgePage ? 'Из рюкзака' : 'Спрятать улики в шкаф')
       let any = false
       bag.forEach((k, i) => {
-        if (k && (fridgePage ? goods[k][3] : ['speaker', 'pizza', 'box', 'key152'].includes(k))) {
+        if (
+          k &&
+          (fridgePage
+            ? goods[k][3] && !catalog[k]?.effect
+            : ['speaker', 'pizza', 'box', 'key152'].includes(k))
+        ) {
           html += line(
             '<strong>' + goods[k][0] + '</strong>',
             btn('store ' + i, fridgePage ? 'Положить' : 'Спрятать'),
@@ -629,14 +580,6 @@ function drawSheet() {
     }
   }
   pane.innerHTML = html + '<div class="note" role="status">' + notice + '</div>'
-}
-
-function cost() {
-  return Object.keys(cart).reduce((s, k) => s + cart[k] * goods[k][3], 0)
-}
-
-function cartSize() {
-  return Object.values(cart).reduce((a, b) => a + b, 0)
 }
 
 function drawTitle() {
@@ -909,13 +852,10 @@ function bindMenu() {
 
 function inventory() {
   // Apartment state lives across visits. Only the active Scene owns the camera.
-  apps = ['phone', 'order', 'clinic', 'chat']
 
   sheet = ''
-  selected = 0
+  selected = -1
   order = null
-  quiet = true
-  byRope = false
 
   speakerOn = false
   notice = ''
@@ -923,9 +863,11 @@ function inventory() {
   speakerPlaced = true
 
   bag = Array(10).fill(null)
-  if (playerState.character === 'Даня') bag[0] = 'key152'
+  bag[0] = 'flashlight'
+  bag[1] = 'phone'
+  if (playerState.character === 'Даня') bag[5] = 'key152'
   fridge = ['water', 'energy', 'pizza', 'chips']
-  cart = {}
+
   messages = [
     ['Кирилл', 'Мяч на диване. Кто во двор?'],
     ['Макс', 'Если закажете пиццу, не звоните в домофон. Бабушка снизу всё слышит.'],
@@ -933,6 +875,8 @@ function inventory() {
   ]
 
   goods = {
+    flashlight: ['Фонарик', 0.24, 0, 0, 'M3 3h10v5l-2 3v10H5V11L3 8ZM3 6h10M8 12v2M16 5h5m-5 3 4 2'],
+    phone: ['Телефон', 0.18, 0, 0, 'M6 2h12v20H6ZM10 5h4M11 19h2'],
     key152: ['Ключ от кв. 152', 0.035, 1, 0, 'M14 10a5 5 0 1 0-4 4L3 21h5v-3h3v-3l3-3zM16 7h1'],
     pizza: ['Пицца', 0.68, 2, 310, 'M12 3 2 19Q12 23 22 19ZM4 16Q12 20 20 16M11 11h1m2 3h1m-7 0h1'],
     energy: ['Энергетик', 0.34, 2, 110, 'M8 3h8v18H8zM9 5h6m-2 3-3 5h4l-3 4'],
@@ -949,6 +893,43 @@ function inventory() {
     ],
   }
 
+  for (const [id, item] of Object.entries(catalog)) {
+    goods[id] = [
+      item.name,
+      goods[id]?.[1] ?? 0.25,
+      goods[id]?.[2] ?? 1,
+      item.price,
+      goods[id]?.[4] ?? item.path,
+    ]
+  }
+  initPhone({
+    messages,
+    get order() {
+      return order
+    },
+    close: closeSheet,
+    checkout(food, rope, quiet, shop) {
+      const total = food.reduce((n, id) => n + goods[id][3], 0)
+      if (order || !food.length || total > interior.balance || food.length > bag.filter((v) => !v).length)
+        return false
+      interior.balance -= total
+      order = { food, time: rope && playerState.hoist ? 6 : 12, rope, quiet, shop }
+      messages.push([
+        'Курьер',
+        shops[shop].name + ' · Заказ принят. ' + (rope ? 'Ждите на балконе.' : 'Оставлю у двери №152.'),
+      ])
+      uiTone(690)
+      return true
+    },
+    call() {
+      if (interior.distraction) return
+      interior.distraction = 35
+      messages.push(['Вы', 'Звоню бабушке из поликлиники.'])
+      closeSheet()
+      say('Идёт вызов · Квартира № 145')
+      uiTone(430, 0.68)
+    },
+  })
   icon = (d) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>'
 
   btn = (a, t, cls = '', disabled = false) =>
@@ -962,18 +943,15 @@ function inventory() {
 
   $('bagKey').onclick = () => showSheet('pack')
 
-  $('phoneKey').onclick = () => showSheet('phone')
+  $('phoneKey').onclick = () => selectSlot(1)
 
   $('quickSlots').onclick = (ev) => {
     let b = ev.target.closest('button')
-    if (b && !session.paused) selectSlot(+b.dataset.cmd.split(' ')[1])
-  }
-
-  $('desk').onchange = (ev) => {
-    if (ev.target.id === 'quiet') quiet = ev.target.checked
+    if (b && (!session.paused || sheet === 'phone')) selectSlot(+b.dataset.cmd.split(' ')[1])
   }
 
   $('desk').onclick = (ev) => {
+    if (sheet === 'phone') return tapPhone(ev)
     if (ev.target === $('desk')) return closeSheet()
     const b = ev.target.closest('button')
     if (!b) return
@@ -999,14 +977,18 @@ function inventory() {
       $('hud').classList.add('hiding')
       return closeSheet()
     }
-    if (apps.includes(cmd)) return showSheet(cmd)
+
     if (cmd === 'slot') selectSlot(+k)
     if (cmd === 'swap') {
       ;[bag[k], bag[selected]] = [bag[selected], bag[k]]
       selected = +k
     }
+    if (cmd === 'apply') {
+      notice = useItem(bag[selected])
+      bag[selected] = null
+    }
     if (cmd === 'eat') {
-      bag[selected] = bag[selected] === 'pizza' ? 'box' : null
+      bag[selected] = catalog[bag[selected]]?.shop === 0 ? 'box' : null
       sound(290, 0.14, 0.08, 'triangle', 110)
     }
     if (cmd === 'pickup') {
@@ -1037,28 +1019,6 @@ function inventory() {
       dest.push(id)
       bag[k] = null
     }
-    if (cmd === 'plus' || cmd === 'minus') cart[k] = clamp((cart[k] || 0) + (cmd === 'plus' ? 1 : -1), 0, 10)
-    if (cmd === 'door' || cmd === 'rope') byRope = cmd === 'rope'
-    if (cmd === 'pay' && !order && cost() > 0 && cost() <= interior.balance) {
-      interior.balance -= cost()
-      order = {
-        food: Object.keys(cart).flatMap((k) => Array(cart[k]).fill(k)),
-        time: 12,
-        rope: byRope,
-        quiet,
-      }
-      for (let id in cart) cart[id] = 0
-      messages.push(['Вы', 'Заказ оформлен. ' + (byRope ? 'Встречаем на балконе!' : 'Заберём у двери.')])
-      uiTone(690)
-    }
-    if (cmd === 'call' && !interior.distraction) {
-      interior.distraction = 35
-      messages.push(['Вы', 'Звоню бабушке из поликлиники.'])
-      closeSheet()
-      say('Идёт вызов · Квартира № 145')
-      uiTone(430, 0.68)
-      return
-    }
     hotbar()
     drawSheet()
   }
@@ -1072,7 +1032,6 @@ export {
   panel,
   viewing,
   toggleMap,
-  apps,
   sheet,
   order,
   speakerOn,

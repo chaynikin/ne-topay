@@ -1,17 +1,6 @@
 import { spawnPoint, $, PI, V, clamp, binds, prefs, keyName } from './config.js'
 import { menu, session, playerState, drawing, interior } from './state.js'
-import {
-  captureKey,
-  say,
-  panel,
-  viewing,
-  toggleMap,
-  apps,
-  sheet,
-  selectSlot,
-  showSheet,
-  closeSheet,
-} from './ui.js'
+import { captureKey, say, panel, viewing, toggleMap, sheet, selectSlot, showSheet, closeSheet } from './ui.js'
 import { scene, cam, r, controls, mobile, buzz, sound, beam, sparkles, tone, play, clock } from './main.js'
 import {
   canvas,
@@ -81,6 +70,8 @@ let arms,
   skin,
   jointSkin,
   nails,
+  flashRig,
+  dip = 0,
   lens,
   stride,
   raise,
@@ -185,6 +176,8 @@ function clear() {
 }
 
 function flash() {
+  if (playerState.equipped !== 'flashlight') return say('Выберите фонарик · 1')
+  if (!playerState.charge) return say('Нужны батарейки')
   playerState.torch = !playerState.torch
   beam.castShadow = playerState.torch && prefs.shadows
   $('light').classList.toggle('active', playerState.torch)
@@ -567,7 +560,7 @@ function updatePlayer(dt) {
       v = +!!pressed('back') - !!pressed('forward') + stick[1],
       d = Math.hypot(u, v),
       a = cam.rotation.y
-    speed = (crouch ? 1.16 : sprint ? 4.55 : 2.42) * Math.min(1, d)
+    speed = (crouch ? 1.16 : sprint ? 4.55 : 2.42) * Math.min(1, d) * (playerState.boost > clock ? 1.12 : 1)
     if (d) {
       let dist = (speed * dt) / d / 5
       for (let i = 0; i < 5; i++) {
@@ -577,7 +570,14 @@ function updatePlayer(dt) {
       let old = phase
       phase += speed * dt * 4.5
       if (Math.floor(phase / PI) !== Math.floor(old / PI))
-        tone('steps', 128, 0.19, crouch ? 0.028 : 0.104, 'triangle', 39)
+        tone(
+          'steps',
+          128,
+          0.19,
+          (crouch ? 0.028 : 0.104) * (playerState.hush > clock ? 0.4 : 1),
+          'triangle',
+          39,
+        )
     }
   }
   leak.visible = personal.visible = playerState.entrance === 2
@@ -642,14 +642,14 @@ function updatePlayer(dt) {
   playerState.prevPitch = cam.rotation.x
   playerState.prevYaw = cam.rotation.y
   const sway = Math.sin(phase * 0.5) * stride,
-    breath = Math.sin(clock * 1.93),
+    breath = Math.sin(clock * 1.93) * (playerState.steady > clock ? 0.18 : 1),
     bob = Math.cos(phase) * stride
   const touchReach = Math.sin(PI * playerState.reach) ** 2
   const ext = interior.flatWorld?.studio ? 0 : touchReach,
     press = interior.flatWorld?.studio ? 0 : Math.sin(PI * playerState.reach) ** 0.72
   const span = clamp(cam.aspect * 1.18, 0.53, 1)
   const framing = clamp(Math.tan((cam.fov * PI) / 360) / 0.727, 0.68, 1.08)
-  arms.visible = session.started
+  arms.visible = session.started && playerState.equipped !== 'phone'
   arms.scale.set(clearance * framing, clearance * framing, clearance)
   arms.position.set(0.007 * sway, 0.005 * breath + 0.012 * bob, 0).multiplyScalar(clearance)
   const left = hands[0],
@@ -688,6 +688,23 @@ function updatePlayer(dt) {
       const bend = angles[j][0]
       bone.rotation.x = i === 0 ? bend * (1 - press) - 0.012 * ext : bend - 0.16 * press + 0.036 * breath
     })
+  }
+  const held = playerState.equipped === 'flashlight'
+  dip = clamp(dip + (held === flashRig.visible ? -1 : 1) * dt * 6, 0, 1)
+  if (dip === 1) flashRig.visible = held
+  // Relax the four fingers once the handle has cleared the frame.
+  for (let i = 5; i < 9; i++) {
+    const { chain, angles } = digits[i]
+    for (let j = 1; j < chain.length; j++) chain[j].rotation.y = flashRig.visible ? angles[j][1] : 0.32
+  }
+  right.position.y -= 0.47 * T.MathUtils.smoothstep(dip, 0, 1)
+  if (playerState.torch && !session.paused) {
+    playerState.charge = Math.max(0, playerState.charge - dt / 12)
+    if (!playerState.charge) {
+      playerState.torch = beam.castShadow = false
+      $('light').classList.remove('active')
+      say('Фонарик разрядился')
+    }
   }
   lens.emissiveIntensity = playerState.torch ? 2.45 : 0.018
   return { nearest, o, Y, L, open }
@@ -846,6 +863,8 @@ function createHands() {
         0.014,
         true,
       )
+      drawing.root = flashRig = group()
+      flashRig.visible = false
       disc(0, 0, 0.006, 0.0195, 0.185, grip)
       for (const z of [0.098, 0.089, 0.073, -0.054, -0.074, -0.083]) disc(0, 0, z, 0.0214, 0.005, anodized)
       disc(0, 0, 0.102, 0.018, 0.006, rib)
@@ -973,11 +992,15 @@ function bindControls() {
       if (!ev.repeat && (code === 'KeyM' || code === 'Escape')) toggleMap()
       return
     }
+    if (sheet === 'phone' && /^Digit[1-5]$/.test(code)) {
+      if (!ev.repeat) selectSlot(+code.slice(-1) - 1)
+      return
+    }
     if (matches(code, 'pack') || matches(code, 'phone') || (sheet && code === 'Escape')) {
       ev.preventDefault()
       if (!ev.repeat) {
         const dest = matches(code, 'pack') ? 'pack' : matches(code, 'phone') ? 'phone' : ''
-        if (!dest || sheet === dest || (dest === 'phone' && apps.includes(sheet))) closeSheet()
+        if (!dest || sheet === dest) closeSheet()
         else showSheet(dest)
       }
       return

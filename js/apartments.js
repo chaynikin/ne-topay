@@ -996,14 +996,23 @@ function makeFlat(num) {
   across(5.9, livingLeft, 0, wallpaper)
   across(livingRight, 11.85, 0, wallpaper)
   bank('living', old ? 7.76 : 10.1, 0, old ? 1.58 : 1.76, wallpaper)
-  // Two independent double casements, with a load-bearing pier between them.
-  across(0, 1.78, 0, kitchen)
-  across(3.1, 3.46, 0, kitchen)
-  across(4.78, 5.9, 0, kitchen)
-  for (const x of [2.44, 4.12]) bank('kitchen', x, 0, 1.32, kitchen)
-  across(11.85, 12.915, 0, wallpaper)
-  across(16.045, 17.7, 0, wallpaper)
-  bank('bedroom', 14.48, 0, 3.13, wallpaper, 4)
+  if (old) {
+    // Two independent double casements, with a load-bearing pier between them.
+    across(0, 1.78, 0, kitchen)
+    across(3.1, 3.46, 0, kitchen)
+    across(4.78, 5.9, 0, kitchen)
+    for (const x of [2.44, 4.12]) bank('kitchen', x, 0, 1.32, kitchen)
+    across(11.85, 12.915, 0, wallpaper)
+    across(16.045, 17.7, 0, wallpaper)
+    bank('bedroom', 14.48, 0, 3.13, wallpaper, 4)
+  } else {
+    across(0, 1.63, 0, kitchen)
+    across(4.27, 5.9, 0, kitchen)
+    bank('kitchen', 2.95, 0, 2.64, kitchen)
+    across(11.85, 12.31, 0, wallpaper)
+    across(16.55, 17.7, 0, wallpaper)
+    bank('bedroom', 14.43, 0, 4.24, wallpaper, 3)
+  }
   bank('balcony', 8.885, -2.45, 4.33, old ? oak : cream, 4)
   function curtains(X, Z, w, h, m, n = 24, top = 2.68) {
     const cloth = m === 0x8c8584 ? weave(0xaba094) : m === 0x8c8852 ? weave(0x878157) : m
@@ -1073,8 +1082,8 @@ function makeFlat(num) {
       drapes(3.28, 0.365, 3.9, 1.713, 0.36, lace)
     } else {
       drapes(9.343, 0.301, 4.31, 2.568, 0.428, 0x968378)
-      drapes(14.48, 0.421, 3.928, 1.824, 0.432, 0x848153)
-      drapes(3.28, 0.346, 3.84, 1.72, 0.35, 0x9caea6)
+      drapes(14.43, 0.421, 5.03, 1.824, 0.36, 0x848153)
+      drapes(2.95, 0.346, 3.44, 1.72, 0.34, 0x9caea6)
     }
   }
   const white = new T.MeshStandardMaterial({ color: 0xf4f5f7, roughness: 0.52 })
@@ -1997,7 +2006,8 @@ function makeFlat(num) {
     satin.side = 2
     satin.forceSinglePass = true
     home.glass.satin = satin
-    at(0.36, 1.677, 1.159, PI / 2, () => {
+    box(0.36, 0.05, 1.159, 0.43, 0.1, 1.51, 0x939597)
+    at(0.36, 1.12, 1.159, PI / 2, () => {
       box(0, 0, -0.21, 1.54, 2.04, 0.045, 0x909da0)
       for (let i = 0; i <= 4; i++) box(0, i * 0.5 - 1, 0, 1.54, 0.035, 0.454, cream)
       for (let i = 0; i <= 3; i++) box(i * 0.5 - 0.75, 0, 0, 0.036, 2.04, 0.454, cream)
@@ -2024,7 +2034,7 @@ function makeFlat(num) {
             Z = 1.159 - u
           const host = drawing.root
           drawing.root = home.zones.kitchen
-          front('Кухонный шкафчик', X, 1.677 + v, Z, 0.467, 0.467, PI / 2, 'left', () => {
+          front('Кухонный шкафчик', X, 1.12 + v, Z, 0.467, 0.467, PI / 2, 'left', () => {
             obj(new T.PlaneGeometry(0.423, 0.423), satin, 0, 0, -0.005)
             mould(0, 0, 0.011, 0.437, 0.437, 0.021, 0.016, metal)
             mould(0, 0, 0.001, 0.467, 0.467, 0.016, 0.012, cream)
@@ -2257,12 +2267,42 @@ function makeFlat(num) {
       },
       24,
     )
+    studio.chairs = []
     function diningChair(X, Z, a) {
-      furnish(X, Z, 0.46, 0.46)
+      const bounds = home.solid[rect(X, Z, 0.48, 0.48) - 1]
+      const chair = { X, Z, bounds, t: 0, goal: 0, dx: -0.44 * Math.sin(a), dz: -0.44 * Math.cos(a) }
+      studio.chairs.push(chair)
       at(X, 0, Z, a, () => {
         for (let i of [-1, 1])
           for (let j of [-1, 1]) bar(i * 0.219, 0.016, j * 0.219, i * 0.176, 0.431, j * 0.176, 0.023, chrome)
-        target(X, 0.54, Z, 0.536, 1.08, 0.536, 'Сесть на стул', () => settle(X, 1.237, Z, a, -0.274, true))
+        chair.hit =
+          home.targets[
+            target(
+              X + 0.17 * Math.sin(a),
+              0.88,
+              Z + 0.17 * Math.cos(a),
+              a === 0 ? 0.51 : 0.17,
+              0.45,
+              a === 0 ? 0.17 : 0.51,
+              () => (chair.goal ? 'Выдвинуть стул' : 'Задвинуть стул'),
+              () => {
+                chair.goal = 1 - chair.goal
+                sound(164, 0.14, 0.05, 'triangle', 75)
+              },
+            ) - 1
+          ]
+        target(
+          X,
+          0.48,
+          Z,
+          0.55,
+          0.14,
+          0.55,
+          'Сесть на стул',
+          () => settle(X, 1.237, Z, a, -0.274, true),
+          () => !chair.goal && !chair.t,
+        )
+        spot(0, 0.026, 0, 0.68, 0.68, 0, 0.42)
         for (let i of [-1, 1])
           for (let j of [-1, 1]) bar(i * 0.219, 0.002, j * 0.219, i * 0.219, 0.042, j * 0.219, 0.027, ink)
         pad(0, 0.474, 0, 0.499, 0.092, 0.494, cloth)
@@ -2280,18 +2320,30 @@ function makeFlat(num) {
         }
         g.computeVertexNormals()
         obj(g, cloth, 0, 0.794, 0.208)
+        chair.pivot = drawing.root
+        movable(chair.pivot)
       })
     }
-    // Leave a 69 cm aisle past the worktop and 85 cm beside the right chairs.
-    furnish(3.55, 2.312, 1.826, 2.095)
-    feet(3.55, 2.312, 1.751, 2.028, 0.851, metal)
-    const ash = oak.clone()
-    ash.color.setRGB(1.87, 2.21, 2.52)
-    rounded(3.55, 0.902, 2.312, 1.826, 0.099, 2.095, ash)
-    rounded(3.55, 0.851, 2.312, 1.731, 0.044, 2.005, walnut)
-    diningChair(3.42, 1.01, PI)
-    for (let Z of [1.76, 2.852]) diningChair(4.74, Z, PI / 2)
-    diningChair(3.65, 3.663, 0)
+    // The top meets the pocket wall at x=5.82. Inset supports clear the seats.
+    furnish(5.105, 1.48, 1.43, 1.96)
+    for (const z of [0.88, 1.83]) {
+      bar(5.21, 0.04, z, 5.21, 0.88, z, 0.079, metal)
+      rounded(5.21, 0.029, z, 0.71, 0.05, 0.38, metal)
+    }
+    const satinWhite = F.paint(
+      '#fbfaf8',
+      (c) => {
+        c.fillStyle = 'rgba(155,132,108,.035)'
+        for (let j = 0; j < 175; j++) c.fillRect((j * 79) % 512, (j * 113) % 512, 0.85, 30 + (j % 84))
+      },
+      1,
+      512,
+    )
+    satinWhite.roughness = 0.49
+    satinWhite.userData.finish = true
+    rounded(5.105, 0.902, 1.48, 1.43, 0.099, 1.96, satinWhite)
+    for (const z of [0.84, 1.48, 2.12]) diningChair(4.04, z, -PI / 2)
+    diningChair(5.09, 2.81, 0)
   } else {
     // Brass pendulum and enamel dial.
     at(1.235, 1.753, 0.229, 0, () => {
@@ -3878,8 +3930,8 @@ function makeFlat(num) {
   drawing.root = zones.kitchen
   detail(1, () => {
     if (!old) {
-      mug(3.029, 0.953, 1.564, 0x396562)
-      setting(3.306, 0.953, 1.639, PI)
+      mug(4.97, 0.953, 0.78, 0x396562)
+      setting(4.68, 0.953, 0.89, -PI / 2)
       outlet(2.236, 1.296, 6.163, PI)
       // Rail under the range hood, away from the opening oven door.
       bar(0.167, 1.503, 2.548, 0.167, 1.503, 3.282, 0.013, metal)
@@ -3896,12 +3948,12 @@ function makeFlat(num) {
   })
   detail(2, () => {
     if (!old) {
-      setting(4.058, 0.953, 2.611, PI / 2)
-      mug(3.939, 0.953, 2.187, 0xb66643)
+      setting(5.09, 0.953, 2.14, 0)
+      mug(5.42, 0.953, 2.09, 0xb66643)
       vessel(
-        3.536,
+        5.23,
         0.953,
-        2.084,
+        1.36,
         [
           [0.088, 0],
           [0.168, 0.116],
@@ -3913,17 +3965,15 @@ function makeFlat(num) {
       )
       for (let j = 0; j < 4; j++)
         oval(
-          3.536 + 0.073 * Math.cos(j * 2),
+          5.23 + 0.073 * Math.cos(j * 2),
           1.069 + 0.013 * j,
-          2.084 + 0.067 * Math.sin(j * 2),
+          1.36 + 0.067 * Math.sin(j * 2),
           0.071,
           0.069,
           0.073,
           [0xaf4025, 0x94a240, 0xd49638, 0x9f3523][j],
         )
       for (let j = 0; j < 3; j++) jar(1.572 + j * 0.173, 0.99, 6.039, j)
-      rounded(3.28, 0.812, 0.187, 0.375, 0.047, 0.234, cream)
-      plant(3.28, 0.837, 0.198, 0.48)
     } else {
       for (let j = 0; j < 4; j++) jar(0.354, 0.941, 0.773 + j * 0.316, j)
       mug(2.949, 0.883, 2.286, 0x446763)
@@ -4095,7 +4145,7 @@ function makeFlat(num) {
     blending: T.AdditiveBlending,
   })
   for (const [x, z, w] of [
-    [3.28, 0, 3.55],
+    [old ? 3.28 : 2.95, 0, 3.55],
     [14.47, 0, 3.91],
     [8.89, -2.45, 4.22],
     [8.83, 0, 2.79],
@@ -4206,9 +4256,9 @@ function makeFlat(num) {
   const specks = []
   for (let i = 0; i < 248; i++) {
     const [x, z] = [
-      [3.28, 0],
+      [old ? 3.28 : 2.95, 0],
       [8.95, 0],
-      [14.48, 0],
+      [old ? 14.48 : 14.43, 0],
       [8.88, -2.45],
     ][i % 4]
     specks.push(x + (rnd() - 0.5) * 2.65, 0.548 + 1.93 * rnd(), z + 0.466 + rnd() * 1.651)
@@ -4938,12 +4988,41 @@ function updateGranny(h, dt) {
       h.lastBeat = beat
     }
   }
-  if (h.bang) cam.position.y += Math.sin(clock * 52) * 0.012
+  if (h.bang) cam.position.y += Math.sin(clock * 52) * (playerState.calm > clock ? 0.002 : 0.012)
 }
 
 let tune = 0
 
+function slideChairs(dt) {
+  const chairs = interior.flatWorld?.studio?.chairs
+  if (!chairs) return
+  for (const c of chairs) {
+    if (c.t === c.goal) continue
+    const t = c.goal ? Math.min(1, c.t + dt * 2.7) : Math.max(0, c.t - dt * 2.7)
+    const f = T.MathUtils.smoothstep(t, 0, 1)
+    const x = c.X + c.dx * f,
+      z = c.Z + c.dz * f
+    if (
+      Math.hypot(
+        Math.max(0, Math.abs(playerState.x - x) - 0.24),
+        Math.max(0, Math.abs(playerState.z - z) - 0.24),
+      ) < 0.235
+    ) {
+      c.goal = 1
+      continue
+    }
+    c.t = t
+    c.hit.X += x - c.pivot.position.x
+    c.hit.Z += z - c.pivot.position.z
+    c.pivot.position.set(x, 0, z)
+    c.bounds[0] = x - 0.24
+    c.bounds[1] = x + 0.24
+    c.bounds[2] = z - 0.24
+    c.bounds[3] = z + 0.24
+  }
+}
 function tickHome(dt, elapsed) {
+  slideChairs(dt)
   advanceLocks(dt)
   const step = Math.min(elapsed, 0.5)
   if (order?.time) {
@@ -4951,7 +5030,7 @@ function tickHome(dt, elapsed) {
     if (!order.time) {
       const t = order.rope ? 'Заказ на балконе № 152' : 'Заказ у входной двери № 152'
       say(t, 4000)
-      messages.push(['Курьер', t])
+      messages.push([!order.rope && playerState.peephole ? 'Глазок' : 'Курьер', t, 1])
       if (!order.quiet) {
         uiTone(838, 0.627, 0.17)
         setTimeout(() => uiTone(626, 0.83, 0.15), 327)

@@ -1,3 +1,4 @@
+import { renderPhone } from './phone.js'
 import {
   $,
   presets,
@@ -364,7 +365,7 @@ function renderFrame(now) {
   previous = now
   clock += dt
 
-  if (session.started && !session.paused) tickHome(dt, elapsed)
+  if (session.started && (!session.paused || playerState.equipped === 'phone')) tickHome(dt, elapsed)
   if (session.started && !session.paused && !interior.flatWorld) {
     animateDoors(dt)
     animateShops(dt)
@@ -382,6 +383,7 @@ function renderFrame(now) {
   if (interior.flatWorld) {
     tuneInterior(elapsed)
     renderFlat(dt)
+    renderPhone(r, dt, clock)
     return
   }
   const courtyardView =
@@ -481,6 +483,7 @@ function renderFrame(now) {
           ? 0.016
           : 0.049
   else scene.fog.far = playerState.out ? 65 : courtyardView ? 55 : 33
+  beam.intensity = playerState.torch ? 34 : 0
   sparkles.visible = playerState.torch && tier > 0
   sparkles.rotation.set(0, 0, clock * 0.048)
   sparkles.position.copy(beam.position)
@@ -543,6 +546,7 @@ function renderFrame(now) {
   drawRadar()
   if (high) comp.render()
   else r.render(scene, cam)
+  renderPhone(r, dt, clock)
 }
 
 function initGraphics() {

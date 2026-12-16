@@ -39,7 +39,7 @@ glass.onBeforeCompile = (shader) => {
 export function glazing(home, { rect, furnish, movable, finish, metal, cream }) {
   const windows = (home.windows = [])
   function radiator(x, width) {
-    const count = Math.floor(Math.min(width - 0.19, 1.66) / 0.104)
+    const count = Math.floor((home.num === 152 ? width - 0.42 : Math.min(width - 0.19, 1.66)) / 0.104)
     const span = count * 0.104
     furnish(x, 0.2, span + 0.11, 0.24)
     for (let j = 0; j < count; j++) {
@@ -104,7 +104,7 @@ function position(s) {
   const a = T.MathUtils.smoothstep(s.t, 0.25, 1)
   s.handle.rotation.z = ((-s.side * PI) / 2) * T.MathUtils.smoothstep(s.t, 0, 0.25)
   if (s.balcony) s.pivot.rotation.x = 0.175 * a
-  else s.pivot.rotation.y = -s.side * a * (s.room === 'bedroom' ? 0.49 : 0.83)
+  else s.pivot.rotation.y = -s.side * a * (s.room === 'bedroom' ? Math.min(0.49, 0.39 / s.w) : 0.83)
   s.pivot.updateWorldMatrix(true, false)
   s.inverse.copy(s.pivot.matrixWorld).invert()
   const { x, z } = s.pivot.position
