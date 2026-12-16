@@ -1,0 +1,1072 @@
+import { spawnPoint, $, PI, V, clamp, binds, prefs, keyName } from './config.js'
+import { menu, session, playerState, drawing, interior } from './state.js'
+import {
+  captureKey,
+  say,
+  panel,
+  viewing,
+  toggleMap,
+  apps,
+  sheet,
+  selectSlot,
+  showSheet,
+  closeSheet,
+} from './ui.js'
+import { scene, cam, r, controls, mobile, buzz, sound, beam, sparkles, tone, play, clock } from './main.js'
+import {
+  canvas,
+  tint,
+  group,
+  obj,
+  oval,
+  bar,
+  motions,
+  panelButtons,
+  lobbyLeaves,
+  front,
+  bayMin,
+  bayMax,
+  endWall,
+  streetWall,
+  lobbyBack,
+  farWall,
+  sideWall,
+  vestibule,
+  pivotX,
+  jambX,
+  leafWidth,
+  outerX,
+  radius,
+  liftZ,
+  liftScale,
+  hopperX,
+  hopperZ,
+  knock,
+  swing,
+  leak,
+  bells,
+  chutes,
+  doors,
+  rim,
+  disc,
+  personal,
+  activeLift,
+  riding,
+  atFloor,
+  requestFloor,
+  drawCar,
+  fleck,
+  blocks,
+  entrances,
+  portals,
+  terrace,
+  loft,
+  stairsStart,
+  stairsEnd,
+  gates,
+  gateAt,
+  mallAllowed,
+  plazaHeight,
+  radar,
+  campusGates,
+  obstructed,
+  inTraffic,
+} from './world.js'
+import { threshold, promptThreshold, restFrame, flatClear, aimFlat } from './apartments.js'
+import { T } from './vendor/three.js'
+
+let arms,
+  hands,
+  digits,
+  skin,
+  jointSkin,
+  nails,
+  lens,
+  stride,
+  raise,
+  turnX,
+  turnY,
+  keys,
+  stick,
+  phase,
+  run,
+  duck,
+  height,
+  local,
+  last
+
+function microSurface(color, grain, roughness, metalness = 0) {
+  const t = canvas(256, 256, (c, w, h) => {
+    const a = c.createImageData(w, h)
+    for (let i = 0; i < w * h; i++) {
+      const x = i % 256,
+        y = i >> 8
+      const weave =
+        grain === 'pores'
+          ? 0
+          : grain === 'knurl'
+            ? 60 * Math.cos((x * PI) / 4) * Math.cos((y * PI) / 4)
+            : 42 * Math.sin(((x + y) * PI) / 3.2) + 17 * Math.cos((y * PI) / 2)
+      const f = 123 + (fleck() - 0.5) * 53 + weave
+      a.data.set([f, f, f, 255], i * 4)
+    }
+    c.putImageData(a, 0, 0)
+  })
+  t.colorSpace = T.NoColorSpace
+  t.wrapS = t.wrapT = T.RepeatWrapping
+  t.repeat.set(grain === 'knurl' ? 1 : 2, grain === 'twill' ? 3 : 1)
+  return new T.MeshStandardMaterial({
+    color,
+    bumpMap: t,
+    bumpScale: grain === 'pores' ? 0.017 : 0.078,
+    roughness,
+    metalness,
+  })
+}
+
+// Sweep elliptical sections through the wrist and metacarpals. Ring offsets
+// let the finger pads taper and the sleeve gather at the cuff.
+function loftHand(sections, m, fold = 0) {
+  const p = [],
+    uv = [],
+    tri = [],
+    n = 20
+  sections.forEach(([z, w, h, x = 0, y = 0], j) => {
+    for (let k = 0; k <= n; k++) {
+      const t = (k * 2 * PI) / n,
+        f = 1 + fold * (Math.sin(t * 5 + j * 0.7) + Math.cos(t * 7 - j * 0.42))
+      p.push(x + w * f * Math.cos(t), y + h * f * Math.sin(t), z)
+      uv.push(k / n, j / (sections.length - 1))
+      const i = j * (n + 1) + k
+      if (j && k) tri.push(i - n - 2, i - 1, i, i - n - 2, i, i - n - 1)
+    }
+  })
+  const g = new T.BufferGeometry()
+  g.setIndex(tri)
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  g.computeVertexNormals()
+  return obj(g, m, 0, 0, 0)
+}
+
+function finger(start, angles, lengths, radius, thumb = false) {
+  const base = drawing.root,
+    chain = []
+  lengths.forEach((len, j) => {
+    const r = radius * (1 - j * 0.085)
+    drawing.root = group(...(j ? [0, 0, -lengths[j - 1]] : start))
+    chain.push(drawing.root)
+    drawing.root.rotation.set(...angles[j])
+    oval(0, 0, 0, r * 1.04, r * 0.99, r * 1.05, j ? jointSkin : skin)
+    loftHand(
+      [
+        [0, r, r],
+        [-len * 0.34, r * 0.98, r * 0.93],
+        [-len * 0.75, r * 0.91, r * 0.89],
+        [-len, r * 0.84, r * 0.83],
+      ],
+      skin,
+    )
+    if (j === lengths.length - 1) {
+      oval(0, 0, -len, r * 0.84, r * 0.83, r * 0.82, skin)
+      oval(0, r * 0.806, -len * 0.82, r * 0.61, r * 0.12, len * 0.38, nails)
+    }
+  })
+  drawing.root = base
+  digits.push({ chain, angles, thumb })
+}
+
+function clear() {
+  keys = {}
+  stick = [0, 0]
+  session.padId = session.lookId = null
+  if (prefs.crouch === 'hold') resetDuck()
+  $('pad').firstElementChild.style.transform = ''
+}
+
+function flash() {
+  playerState.torch = !playerState.torch
+  beam.castShadow = playerState.torch && prefs.shadows
+  $('light').classList.toggle('active', playerState.torch)
+  sound(780, 0.06, 0.12, 'square', 220)
+}
+
+function use(doorOnly = false) {
+  if (!session.started || session.paused || interior.crossing) return
+  const atDoor = interior.flatWorld ? aimFlat() : interact()
+  if (!session.action || (doorOnly === true && !atDoor)) return
+  buzz(18)
+  playerState.reach = 1
+  if (interior.flatWorld?.studio) {
+    interior.flatWorld.studio.reachDistance = interior.flatWorld.studio.distance
+    sound(198, 0.094, 0.038, 'triangle', 83)
+  }
+  session.action()
+}
+
+function resetDuck() {
+  duck = false
+  $('duck').classList.remove('active')
+}
+
+function setDuck(down) {
+  duck = down
+  $('duck').classList.toggle('active', duck)
+}
+
+function matches(code, id) {
+  if (prefs[id] === code) return true
+  if (Object.keys(binds).some((k) => prefs[k] === code)) return false
+  return (
+    (id === 'sprint' && prefs.sprint === 'ShiftLeft' && code === 'ShiftRight') ||
+    (id === 'crouchKey' && prefs.crouchKey === 'KeyC' && ['ControlLeft', 'ControlRight'].includes(code))
+  )
+}
+
+function pressed(id) {
+  return (
+    keys[prefs[id]] ||
+    (id === 'sprint'
+      ? keys.ShiftRight && matches('ShiftRight', id)
+      : id === 'crouchKey' &&
+        ((keys.ControlLeft && matches('ControlLeft', id)) ||
+          (keys.ControlRight && matches('ControlRight', id))))
+  )
+}
+
+function input(ev) {
+  if (ev.pointerId === session.padId) {
+    let a = $('pad').getBoundingClientRect(),
+      u = ev.clientX - a.left - a.width / 2,
+      v = ev.clientY - a.top - a.height / 2,
+      d = Math.max(a.width * 0.34, Math.hypot(u, v))
+    stick = [u / d, v / d]
+    $('pad').firstElementChild.style.transform = 'translate(' + stick[0] * 36 + 'px,' + stick[1] * 36 + 'px)'
+  } else if (ev.pointerId === session.lookId && !session.paused && !document.pointerLockElement) {
+    let s = controls.pointerSpeed * 0.004
+    cam.rotation.y -= (ev.clientX - last[0]) * s
+    cam.rotation.x = clamp(cam.rotation.x - (ev.clientY - last[1]) * s * (prefs.invert ? -1 : 1), -1.49, 1.49)
+    last = [ev.clientX, ev.clientY]
+  }
+}
+
+// Measure the player's horizontal disc against a finite edge. Rounded
+// clearance at the ends lets diagonal movement slide past the door jambs.
+function nearEdge(X, Z, x1, z1, x2, z2, r) {
+  const dx = x2 - x1,
+    dz = z2 - z1
+  const t = clamp(((X - x1) * dx + (Z - z1) * dz) / (dx * dx + dz * dz), 0, 1)
+  return (X - x1 - dx * t) ** 2 + (Z - z1 - dz * t) ** 2 < r * r
+}
+
+function hitsLeaf(X, Z, i, inside, angle) {
+  const u = inside ? endWall : outerX,
+    v = portals[i] - (inside ? pivotX : 0.495)
+  const length = inside ? leafWidth : 0.99
+  const dx = length * Math.sin(angle),
+    dz = length * Math.cos(angle)
+  return nearEdge(X, Z, u, v, u + dx, v + dz, radius + 0.055)
+}
+
+function useEntryDoor(i, inside) {
+  const d = inside ? lobbyLeaves[i] : doors[i]
+  if (motions.has(d)) return
+  const target = d.userData.open ? 0 : PI / 2
+  for (let step = 1; step <= 16; step++) {
+    const a = T.MathUtils.lerp(d.rotation.y, target, step / 16)
+    if (hitsLeaf(playerState.x, playerState.z, i, inside, a)) {
+      say('Отойдите на шаг от двери', 1600)
+      return
+    }
+  }
+  swing(d, 'y', target, 0.72)
+}
+
+function passageClear(X, q) {
+  const Z = q + entrances[playerState.entrance],
+    d = lobbyLeaves[playerState.entrance]
+  if (X < 4.1 || X > streetWall + 0.18 || q < lobbyBack + radius) return false
+  const offset = q - vestibule.centre
+  if (X > 6.04 && q > sideWall - radius) return false
+  if (nearEdge(X, q, 5.54, sideWall + 0.07, endWall, sideWall + 0.07, radius + 0.08)) return false
+  if (nearEdge(X, q, 3.84, farWall + 0.124, 5.215, farWall + 0.124, radius + 0.038)) return false
+  if (X > endWall - radius - 0.06) {
+    if (offset < -pivotX + radius + 0.055 || offset > -jambX - radius - 0.04) {
+      if (X < endWall + radius + 0.06) return false
+    }
+    if (q > sideWall - radius || q < farWall + radius) return false
+    if (X < endWall + radius + 0.06 && Math.abs(d.rotation.y) < 1.45) return false
+  }
+  if (hitsLeaf(X, Z, playerState.entrance, true, d.rotation.y)) return false
+  if (X > streetWall - radius - 0.09) {
+    if (Math.abs(q - vestibule.centre) > 0.496 - radius || doors[playerState.entrance].rotation.y < 1.45)
+      return false
+  }
+  return !hitsLeaf(X, Z, playerState.entrance, false, doors[playerState.entrance].rotation.y)
+}
+
+function allowed(X, Z) {
+  if (interior.flatWorld) return flatClear(X, Z)
+  if (playerState.shop) return mallAllowed(X, Z)
+  if (playerState.out) {
+    if (inTraffic(X, Z)) return false
+    if (campusGates.some((g) => g.slide < 0.98 && nearEdge(X, Z, ...g.a, ...g.b, 0.31))) return false
+    if (X < -79 || X > 248 || Z < -264 || Z > 107 || obstructed(X, Z)) return false
+    if (X > 9.9 && X < 12.27 && [7, 14].some((u) => Math.abs(Math.abs(Z + 71) - u) < 2.55)) return false
+    if (X > -8.55 && X < 10.32 && Z < -50.74 && Z > -91.26 && !(X < -7.6 && gateAt(Z + 71))) return false
+    if (X <= -8 && X > -14 && Math.abs(Z + 71) < 21) {
+      const u = Z + 71,
+        t = -8 - X
+      if (Math.abs(plazaHeight(u, t) - plazaHeight(playerState.z + 71, -8 - playerState.x)) > 0.19)
+        return false
+      if (t > 3 && t < 5.55 && [-13.9, -6, 2.77].some((a) => Math.abs(a - u) < 0.23)) return false
+      if (
+        (u > 4.32 && u < 16.65 && Math.abs(t - 3.24) < 0.22) ||
+        (u > 2.66 && u < 16.65 && Math.abs(t - 5) < 0.22)
+      )
+        return false
+    }
+    if (X > -10.56 && X < 6.78 && Z > -45.3 && Z < 27.3) return false
+    for (const [i, a] of entrances.entries()) {
+      const dz = Z - portals[i]
+      if (Z > a + bayMin - 0.24 && Z < a + bayMax + 0.24 && X > 6.25 && X < front + 0.55) {
+        if (X < streetWall - 0.08 || Math.abs(dz) > 0.496 - radius || doors[i].rotation.y < 1.45) return false
+      }
+      if (i !== 2 && X > front - 0.3 && X < front + 0.34 && Math.abs(dz) < 0.85) return false
+      if (X >= front && X < front + 2.98 && Math.abs(Math.abs(dz) - 1.43) < 0.25) return false
+      if (hitsLeaf(X, Z, i, false, doors[i].rotation.y)) return false
+    }
+    return !blocks.some(([a, b, c, d]) => X > a - 0.23 && X < b + 0.23 && Z > c - 0.23 && Z < d + 0.23)
+  }
+  let q = Z - entrances[playerState.entrance]
+  if (X <= 1.08)
+    return (
+      X > -1.01 &&
+      Math.abs(q) < 7.08 &&
+      !(X < -0.76 && Math.abs(Math.abs(q) - 4.87) < 0.45) &&
+      !(
+        playerState.entrance === 2 &&
+        playerState.floor === 6 &&
+        ((X > 0.52 && Math.abs(q + 3.32) < 1.1) || (X < -0.54 && Math.abs(q + 4.2) < 0.63))
+      )
+    )
+  if (playerState.landing === 1 && q < -1.29 && X > 3.92) return passageClear(X, q)
+  if (playerState.landing > 1 && X >= 3.92 && q > 0.8) {
+    if (X < 6.04) return q < 2.39
+    if (q < 0.84 || q > 2.46 || X > front - 0.96) return false
+    return (
+      !nearEdge(X, q, hopperX - 0.41, hopperZ - 0.8, hopperX + 0.41, hopperZ - 0.8, radius + 0.045) &&
+      !(Math.abs(X - hopperX) < 0.66 && q > hopperZ - 0.8)
+    )
+  }
+  if (Math.abs(q) > 1.29) return false
+  if (playerState.landing === 1 && nearEdge(X, q, 4.455, 1.476, 6.08, 1.476, radius + 0.038)) return false
+  if (X < 3.92) {
+    if (Math.abs(q) < 0.53) return false
+    if (
+      (playerState.x <= 1.08 && q > 0 && playerState.floor === 9) ||
+      (playerState.x >= 3.92 && q > 0 && playerState.landing === 1)
+    )
+      return false
+    return true
+  }
+  if (X < 6.04) return true
+  if (q > 0.8) return false
+  const c = activeLift(),
+    offset = Math.abs(q - liftZ)
+  if (X > 6.88) return X < 8.03 && offset < 0.52 && riding()
+  return c.open > 0.94 && c.mode === 'idle' && atFloor(c, playerState.landing) && offset < 0.286
+}
+
+function move(X, Z) {
+  if (!allowed(X, Z)) return
+  if (interior.flatWorld) {
+    playerState.x = X
+    playerState.z = Z
+    return
+  }
+  if (!playerState.out && !playerState.shop) {
+    let q = Z - entrances[playerState.entrance]
+    if (playerState.x <= 1.08 && X > 1.08) playerState.landing = playerState.floor + (q > 0 ? 1 : 0)
+    if (playerState.x >= 3.92 && X < 3.92) playerState.floor = playerState.landing - (q > 0 ? 1 : 0)
+    if (X > streetWall && Math.abs(q - vestibule.centre) < 0.35) playerState.out = true
+  } else if (
+    playerState.out &&
+    X <= streetWall &&
+    playerState.x > streetWall &&
+    portals.some((a) => Math.abs(a - Z) < 0.57)
+  ) {
+    playerState.entrance = portals.findIndex((a) => Math.abs(a - Z) < 0.57)
+    playerState.out = false
+    playerState.floor = playerState.landing = 1
+  } else if (playerState.out && X >= -8 && playerState.x < -8 && gateAt(Z + 71)) {
+    playerState.shop = true
+    playerState.out = false
+    playerState.upstairs = false
+  } else if (playerState.shop) {
+    if (X < -8) {
+      playerState.shop = false
+      playerState.out = true
+      playerState.upstairs = false
+    } else if (Z + 71 > 3.4 && Z + 71 < 5 && X + 8 > 1.3) playerState.upstairs = X + 8 >= stairsEnd
+  }
+  playerState.x = X
+  playerState.z = Z
+}
+
+function ground() {
+  if (interior.flatWorld) return 0
+  if (playerState.shop)
+    return playerState.upstairs
+      ? loft
+      : playerState.z + 71 > 3 && playerState.z + 71 < 5.4
+        ? terrace + (loft - terrace) * clamp((playerState.x + 8 - stairsStart) / 7.7, 0, 1)
+        : terrace
+  if (playerState.out) return playerState.x <= -8 ? plazaHeight(playerState.z + 71, -8 - playerState.x) : 0
+  if (riding()) return activeLift().h
+  if (playerState.x <= 1.31) return height()
+  if (playerState.x >= 3.71) return (playerState.landing - 1) * 3
+  return height() + (local() > 0 ? 1 : -1) * (playerState.x - 1.31) * 0.625
+}
+
+// Reserve apartments 111–173 for entrance 3, keeping 145 and 152 vertically aligned.
+function number(n, i = playerState.entrance) {
+  let a = n - 111
+  return [a + 1, a < 47 ? a + 64 : a + 127, n, a + 190][i]
+}
+
+function interact() {
+  if (promptThreshold()) return true
+  let best = 2.38,
+    title = ''
+  session.action = null
+  function test(X, Y, Z, str, fn, entryTarget = false) {
+    let v = new V(X, Y, Z).sub(cam.position),
+      d = v.length(),
+      dot = v.normalize().dot(cam.getWorldDirection(new V()))
+    if (entryTarget) {
+      // Aim wins over proximity when both doors are within reach.
+      if (d > 2.08 || dot < 0.29 || d * 0.32 + 1 - dot >= best) return
+      best = d * 0.32 + 1 - dot
+      title = str
+      session.action = fn
+      return
+    }
+    if (d > 2.25 || (dot < 0.73 && d > 0.72) || d + (1 - dot) * 0.68 >= best) return
+    best = d + (1 - dot) * 0.68
+    title = str
+    session.action = fn
+  }
+  if (!playerState.out && !playerState.shop) {
+    let o = entrances[playerState.entrance]
+    for (const b of bells)
+      if (b.y === height() && playerState.x < 1.77)
+        if (playerState.entrance !== 2 || (b.n !== 152 && b.n !== 145))
+          test(b.x, b.y + 1.43, b.z + o, 'Постучать', knock)
+    let c = activeLift()
+    if (riding()) {
+      if (c.mode === 'idle') {
+        if (playerState.x < 6.94) title = 'Пройдите в кабину'
+        else {
+          const dir = cam.getWorldDirection(new V())
+          let chosen = 0
+          if (dir.z > 0.001) {
+            for (const [i, button] of panelButtons.entries()) {
+              const delta = button.getWorldPosition(new V()).sub(cam.position)
+              const t = delta.z / dir.z
+              if (t > 0 && Math.hypot(delta.x - dir.x * t, delta.y - dir.y * t) < 0.04) {
+                chosen = i + 1
+                break
+              }
+            }
+          }
+          if (chosen) {
+            title = 'Этаж ' + chosen
+            session.action = () => requestFloor(chosen, true)
+          } else if (dir.z > 0.23) {
+            title = 'Выбрать этаж'
+            session.action = () => panel(true)
+          }
+        }
+      }
+    } else if (playerState.x > 3.15) {
+      if (c.mode === 'idle' && (!atFloor(c, playerState.landing) || c.open === 0)) {
+        if (local() > -1.36 && playerState.x < 6.34) {
+          for (const a of [0.91 * liftScale, 0])
+            test(6.19, 3 * playerState.landing - 1.61, o + liftZ + a, 'Вызвать лифт', () =>
+              requestFloor(playerState.landing, false),
+            )
+        }
+      }
+      const p = chutes[playerState.landing]
+      if (p && local() > 0.79 && playerState.x > 6.36)
+        test(
+          hopperX,
+          3 * playerState.landing - 1.87,
+          o + hopperZ - 0.21,
+          'Мусоропровод · ' + (p.userData.open ? 'Закрыть' : 'Открыть'),
+          () => swing(p, 'x', p.userData.open ? 0 : 0.78, 0.68),
+        )
+      if (playerState.landing === 1 && Math.abs(local() - vestibule.centre) < 1.2) {
+        const d = lobbyLeaves[playerState.entrance]
+        test(
+          endWall,
+          1.31,
+          portals[playerState.entrance] - (jambX + pivotX) / 2,
+          'Тамбур · ' + (d.userData.open ? 'Закрыть' : 'Открыть'),
+          () => useEntryDoor(playerState.entrance, true),
+          true,
+        )
+      }
+    }
+  }
+  if (
+    playerState.out ||
+    (!playerState.shop &&
+      playerState.landing === 1 &&
+      !riding() &&
+      playerState.x > endWall &&
+      local() > farWall &&
+      local() < sideWall)
+  ) {
+    doors.forEach((d, i) => {
+      if (i !== 2 || (!playerState.out && i !== playerState.entrance)) return
+      test(
+        outerX,
+        1.33,
+        portals[i],
+        'Домофон · ' + (d.userData.open ? 'Закрыть' : 'Открыть'),
+        () => useEntryDoor(i, false),
+        true,
+      )
+    })
+  }
+  if ((playerState.out || playerState.shop) && !playerState.upstairs && Math.abs(playerState.x + 8) < 2.06) {
+    const g = gates.find((a) => Math.abs(playerState.z + 71 - a.u) < 1.36)
+    if (g) title = g.name + ' · Автоматические двери'
+  }
+  $('hint').style.top = riding() ? '16%' : title.startsWith('Кв.') ? '69%' : '59%'
+  $('hint').textContent = title
+    ? (mobile || !session.action ? '' : '[ ' + keyName(prefs.interact) + ' ]   ') + title
+    : ''
+}
+
+function updatePlayer(dt) {
+  let crouch = duck || (prefs.crouch === 'hold' && pressed('crouchKey')),
+    sprint = !crouch && (pressed('sprint') || (mobile && run)),
+    speed = 0
+  if (session.started && !session.paused && !interior.crossing && !interior.resting) {
+    let u = +!!pressed('right') - !!pressed('left') + stick[0],
+      v = +!!pressed('back') - !!pressed('forward') + stick[1],
+      d = Math.hypot(u, v),
+      a = cam.rotation.y
+    speed = (crouch ? 1.16 : sprint ? 4.55 : 2.42) * Math.min(1, d)
+    if (d) {
+      let dist = (speed * dt) / d / 5
+      for (let i = 0; i < 5; i++) {
+        move(playerState.x + (u * Math.cos(a) + v * Math.sin(a)) * dist, playerState.z)
+        move(playerState.x, playerState.z + (v * Math.cos(a) - u * Math.sin(a)) * dist)
+      }
+      let old = phase
+      phase += speed * dt * 4.5
+      if (Math.floor(phase / PI) !== Math.floor(old / PI))
+        tone('steps', 128, 0.19, crouch ? 0.028 : 0.104, 'triangle', 39)
+    }
+  }
+  leak.visible = personal.visible = playerState.entrance === 2
+  const nearest = playerState.out
+    ? portals.reduce(
+        (p, v, i) => (Math.abs(v - playerState.z) < Math.abs(portals[p] - playerState.z) ? i : p),
+        0,
+      )
+    : playerState.entrance
+  lobbyLeaves.forEach((d, i) => (d.visible = i === nearest))
+  if (!interior.flatWorld) drawCar()
+  playerState.y = riding() ? ground() : T.MathUtils.damp(playerState.y, ground(), 24, dt)
+  if (!interior.resting) playerState.eye = T.MathUtils.damp(playerState.eye, crouch ? 1 : 1.58, 10, dt)
+  let o = entrances[playerState.entrance],
+    Y = height(),
+    L = (playerState.landing - 1) * 3,
+    open = playerState.out || playerState.shop
+  let shake = riding() && activeLift().mode === 'travel' ? 0.004 : 0
+  cam.position.set(
+    playerState.x + shake * Math.cos(clock * 52),
+    playerState.y +
+      (session.started
+        ? playerState.eye +
+          ((Math.sin(phase) * speed * 0.012 + Math.sin(clock * 2) * 0.008) * prefs.bob) / 100 +
+          shake * Math.sin(clock * 62)
+        : 1.47),
+    session.started ? playerState.z : o - 1.26,
+  )
+  if (interior.resting?.to) restFrame(session.paused ? 0 : dt)
+  if (!session.started) cam.rotation.set(-0.018, 0.016, 0)
+  cam.fov = session.started ? +$('fov').value + (sprint && speed ? 6 : 0) : innerWidth < innerHeight ? 76 : 68
+  cam.updateProjectionMatrix()
+  // Lower the hands in the narrow passage before they meet a wall.
+  let clearance = 1
+  if (interior.flatWorld || (!open && playerState.landing === 1 && playerState.x > 4 && local() < -1.25)) {
+    const heading = cam.rotation.y
+    for (let i = 1; i <= 8; i++) {
+      const distance = i * 0.081
+      if (
+        !allowed(playerState.x - distance * Math.sin(heading), playerState.z - distance * Math.cos(heading))
+      ) {
+        clearance = 0.28 + (0.72 * (i - 1)) / 8
+        break
+      }
+    }
+  }
+  const ease = T.MathUtils.damp
+  stride = ease(stride, ((speed / 4.55) * prefs.bob) / 100, 7, dt)
+  raise = ease(raise, playerState.torch ? 1 : 0, 12, dt)
+  turnY = ease(
+    turnY,
+    clamp(((playerState.prevYaw - cam.rotation.y) / Math.max(dt, 0.008)) * 0.042, -0.205, 0.205),
+    10,
+    dt,
+  )
+  turnX = ease(
+    turnX,
+    clamp(((playerState.prevPitch - cam.rotation.x) / Math.max(dt, 0.008)) * 0.036, -0.15, 0.15),
+    11,
+    dt,
+  )
+  playerState.prevPitch = cam.rotation.x
+  playerState.prevYaw = cam.rotation.y
+  const sway = Math.sin(phase * 0.5) * stride,
+    breath = Math.sin(clock * 1.93),
+    bob = Math.cos(phase) * stride
+  const touchReach = Math.sin(PI * playerState.reach) ** 2
+  const ext = interior.flatWorld?.studio ? 0 : touchReach,
+    press = interior.flatWorld?.studio ? 0 : Math.sin(PI * playerState.reach) ** 0.72
+  const span = clamp(cam.aspect * 1.18, 0.53, 1)
+  const framing = clamp(Math.tan((cam.fov * PI) / 360) / 0.727, 0.68, 1.08)
+  arms.visible = session.started
+  arms.scale.set(clearance * framing, clearance * framing, clearance)
+  arms.position.set(0.007 * sway, 0.005 * breath + 0.012 * bob, 0).multiplyScalar(clearance)
+  const left = hands[0],
+    right = hands[1]
+  left.position.set(
+    -0.186 * span * (1 - 0.78 * ext),
+    -0.215 + 0.204 * ext + 0.018 * sway,
+    -0.373 - 0.211 * ext - 0.061 * sway,
+  )
+  left.rotation.set(
+    0.24 + 0.08 * sway - 0.14 * ext,
+    -0.28 + 0.23 * ext + turnY * 0.41,
+    0.47 - 0.38 * ext + 0.09 * sway,
+  )
+  right.position.set(
+    0.192 * span,
+    -0.223 + 0.055 * raise - 0.02 * sway,
+    -0.427 + 0.039 * sway + 0.014 * raise,
+  )
+  right.rotation.set(
+    0.094 - 0.044 * (1 - raise) + turnX + 0.021 * sway,
+    0.096 * span + turnY + 0.02 * sway,
+    -0.12 - 0.07 * sway,
+  )
+  if (interior.flatWorld?.studio && touchReach) {
+    // Aim the hand along the sight ray and stop the torch just short of the surface.
+    const length = clamp((interior.flatWorld.studio.reachDistance || 0.75) / clearance - 0.203, 0.219, 0.565)
+    right.position.lerp(new V(0.014, -0.026, -length), touchReach)
+    right.rotation.x -= 0.117 * touchReach
+    right.rotation.y -= 0.092 * touchReach
+    right.rotation.z += 0.194 * touchReach
+  }
+  for (const [i, { chain, angles }] of digits.entries()) {
+    if (i >= 5) break
+    chain.forEach((bone, j) => {
+      const bend = angles[j][0]
+      bone.rotation.x = i === 0 ? bend * (1 - press) - 0.012 * ext : bend - 0.16 * press + 0.036 * breath
+    })
+  }
+  lens.emissiveIntensity = playerState.torch ? 2.45 : 0.018
+  return { nearest, o, Y, L, open }
+}
+
+function createHands() {
+  // Both hand rigs use metres and point down the camera's negative Z axis.
+  drawing.root = cam
+
+  arms = group()
+  hands = []
+  digits = []
+
+  skin = microSurface(0xc28868, 'pores', 0.64)
+  jointSkin = tint(skin, 0xb87859)
+  nails = new T.MeshStandardMaterial({ color: 0xd9a28a, roughness: 0.5 })
+
+  const cloth = microSurface(0x323d49, 'twill', 0.91)
+  const rib = tint(cloth, 0x1e252e)
+
+  const grip = microSurface(0x393e41, 'knurl', 0.56, 0.31)
+  const anodized = new T.MeshStandardMaterial({ color: 0x434b54, roughness: 0.46, metalness: 0.43 })
+
+  const bezel = tint(anodized, 0x879099)
+  lens = new T.MeshStandardMaterial({
+    color: 0x8ba7ac,
+    roughness: 0.28,
+    metalness: 0.09,
+    emissive: 0xfff3cf,
+    emissiveIntensity: 0,
+  })
+
+  for (const s of [-1, 1]) {
+    drawing.root = arms
+    const hand = group()
+    hands.push(hand)
+    drawing.root = hand
+    const left = s < 0
+    const wrist = group(left ? 0 : 0.036, left ? 0 : -0.037, left ? 0 : 0.076)
+    drawing.root = wrist
+    loftHand(
+      [
+        [0.34, 0.066, 0.059, 0.11 * s, -0.145],
+        [0.23, 0.058, 0.056, 0.067 * s, -0.088],
+        [0.12, 0.044, 0.044, 0.031 * s, -0.042],
+        [0.045, 0.032, 0.029, 0.008 * s, -0.012],
+        [0, 0.029, 0.023],
+        [-0.029, 0.031, 0.023],
+      ],
+      skin,
+    )
+    loftHand(
+      [
+        [0.4, 0.077, 0.081, 0.14 * s, -0.19],
+        [0.31, 0.082, 0.08, 0.102 * s, -0.129],
+        [0.24, 0.073, 0.071, 0.077 * s, -0.085],
+        [0.207, 0.079, 0.072, 0.062 * s, -0.079],
+        [0.172, 0.063, 0.065, 0.044 * s, -0.058],
+        [0.15, 0.073, 0.066, 0.037 * s, -0.052],
+        [0.133, 0.06, 0.062, 0.032 * s, -0.049],
+        [0.104, 0.065, 0.061, 0.024 * s, -0.036],
+        [0.078, 0.049, 0.048, 0.019 * s, -0.022],
+        [0.067, 0.041, 0.039, 0.017 * s, -0.019],
+      ],
+      cloth,
+      0.043,
+    )
+    loftHand(
+      [
+        [0.086, 0.049, 0.045, 0.02 * s, -0.024],
+        [0.072, 0.048, 0.044, 0.017 * s, -0.019],
+        [0.033, 0.039, 0.036, 0.007 * s, -0.01],
+        [0.028, 0.037, 0.034, 0.006 * s, -0.009],
+        [0.027, 0.023, 0.02, 0.006 * s, -0.009],
+      ],
+      rib,
+      0.012,
+    )
+    for (let j = 0; j < 3; j++)
+      rim(0.008 * s + j * 0.002 * s, -0.011 - j * 0.002, 0.034 + j * 0.008, 0.038 + j * 0.0015, 0.0014, cloth)
+    drawing.root = hand
+    if (left) {
+      loftHand(
+        [
+          [0.01, 0.028, 0.021],
+          [-0.023, 0.036, 0.023],
+          [-0.055, 0.043, 0.022],
+          [-0.082, 0.041, 0.017],
+          [-0.093, 0.034, 0.011],
+          [-0.096, 0, 0],
+        ],
+        skin,
+      )
+      oval(0.021, -0.011, -0.043, 0.022, 0.017, 0.031, skin)
+      for (let j = 0; j < 4; j++) {
+        const x = 0.031 - j * 0.0203,
+          k = [1, 1.09, 1, 0.8][j]
+        finger(
+          [x, 0.002, -0.087 + Math.abs(j - 1) * 0.004],
+          [
+            [-0.27 - j * 0.11, (j - 1.3) * 0.098, 0],
+            [-0.48 - j * 0.14, 0, 0],
+            [-0.28 - j * 0.09, 0, 0],
+          ],
+          [0.039 * k, 0.024 * k, 0.018 * k],
+          0.0108 - j * 0.00047,
+        )
+        bar(x, 0.014, -0.079, x * 0.51, 0.02, -0.029, 0.0016, skin)
+      }
+      finger(
+        [0.031, -0.008, -0.034],
+        [
+          [-0.49, -0.87, -0.25],
+          [-0.35, 0.31, 0],
+          [-0.27, 0.49, 0],
+        ],
+        [0.026, 0.024, 0.021],
+        0.014,
+        true,
+      )
+    } else {
+      // Opposed thumb and four curled digits around the 39 mm grip.
+      loftHand(
+        [
+          [0.093, 0.021, 0.022, 0.036, -0.039],
+          [0.064, 0.026, 0.032, 0.031, -0.031],
+          [0.025, 0.022, 0.039, 0.031, -0.021],
+          [-0.019, 0.018, 0.032, 0.032, -0.014],
+          [-0.049, 0.011, 0.021, 0.033, -0.006],
+          [-0.052, 0, 0, 0.033, -0.006],
+        ],
+        skin,
+      )
+      oval(0.01, -0.031, 0.02, 0.026, 0.018, 0.042, skin)
+      for (let j = 0; j < 4; j++) {
+        const z = -0.036 + j * 0.0213
+        finger(
+          [0.032, 0.003, z],
+          [
+            [1.57, 0, 0.5, 'ZXY'],
+            [0, 1.16, 0],
+            [0, 0.98, 0],
+          ],
+          [0.035, 0.024, 0.018],
+          0.0108 - j * 0.00035,
+        )
+      }
+      finger(
+        [0.012, -0.034, 0.042],
+        [
+          [0.14, 0.91, 0],
+          [0.56, -0.56, 0.13],
+          [0.35, -0.3, 0],
+        ],
+        [0.037, 0.028, 0.021],
+        0.014,
+        true,
+      )
+      disc(0, 0, 0.006, 0.0195, 0.185, grip)
+      for (const z of [0.098, 0.089, 0.073, -0.054, -0.074, -0.083]) disc(0, 0, z, 0.0214, 0.005, anodized)
+      disc(0, 0, 0.102, 0.018, 0.006, rib)
+      disc(0, 0, 0.106, 0.011, 0.005, anodized)
+      disc(0, 0, -0.099, 0.022, 0.04, anodized)
+      for (let i = 0; i < 5; i++) disc(0, 0, -0.089 - 0.006 * i, 0.024 + i * 0.0018, 0.003, bezel)
+      disc(0, 0, -0.135, 0.035, 0.048, anodized)
+      for (const z of [-0.118, -0.142, -0.153, -0.16]) rim(0, 0, z, 0.034, 0.002, bezel)
+      for (let i = 0; i < 10; i++) {
+        const a = (i * PI) / 5
+        bar(
+          0.034 * Math.cos(a),
+          0.034 * Math.sin(a),
+          -0.143,
+          0.034 * Math.cos(a),
+          0.034 * Math.sin(a),
+          -0.164,
+          0.0026,
+          anodized,
+        )
+      }
+      disc(0, 0, -0.161, 0.031, 0.004, lens)
+      disc(0, 0, -0.164, 0.011, 0.003, lens)
+      oval(0, 0.021, -0.068, 0.009, 0.005, 0.011, bezel)
+      hand.add(beam, beam.target, sparkles)
+      beam.position.set(0, 0, -0.181)
+      beam.target.position.set(0, 0, -6)
+    }
+  }
+
+  drawing.root = scene
+
+  stride = 0
+  raise = 0
+  turnX = 0
+  turnY = 0
+}
+
+function spawn() {
+  playerState.entrance = spawnPoint.entrance
+  playerState.x = spawnPoint.x
+  playerState.z = entrances[spawnPoint.entrance] + spawnPoint.offset
+  playerState.floor = playerState.landing = spawnPoint.floor
+  playerState.out = false
+  playerState.shop = false
+  playerState.eye = 1.58
+
+  keys = {}
+  stick = [0, 0]
+  phase = 0
+  run = false
+  duck = false
+  session.timer = 0
+
+  height = () => 3 * playerState.floor - 1.5
+  local = () => playerState.z - entrances[playerState.entrance]
+  playerState.y = ground()
+  cam.position.set(playerState.x, playerState.y + playerState.eye, playerState.z)
+}
+
+function bindControls() {
+  $('use').onclick = () => use()
+
+  $('light').onclick = flash
+
+  $('run').onclick = () => {
+    $('run').classList.toggle('active', (run = !run))
+  }
+
+  $('duck').onpointerdown = (e) => {
+    if (prefs.crouch === 'hold') {
+      $('duck').setPointerCapture(e.pointerId)
+      setDuck(true)
+    }
+  }
+
+  $('duck').onpointerup =
+    $('duck').onpointercancel =
+    $('duck').onlostpointercapture =
+      () => {
+        if (prefs.crouch === 'hold') resetDuck()
+      }
+
+  $('duck').onclick = () => {
+    if (prefs.crouch === 'toggle') setDuck(!duck)
+  }
+
+  window.onkeydown = (ev) => {
+    const code = ev.code
+    if (!$('screen').hidden) {
+      if (menu.binding) {
+        ev.preventDefault()
+        if (!ev.repeat) captureKey(code)
+        return
+      }
+      if (code === 'Escape') {
+        ev.preventDefault()
+        if (!ev.repeat) play()
+        return
+      }
+      if (code === 'Tab') {
+        const items = [...$('screen').querySelectorAll('button:not([tabindex="-1"]),select,input')].filter(
+          (el) => el.getClientRects().length,
+        )
+        if (
+          (ev.shiftKey && document.activeElement === items[0]) ||
+          (!ev.shiftKey && document.activeElement === items[items.length - 1])
+        ) {
+          ev.preventDefault()
+          items[ev.shiftKey ? items.length - 1 : 0].focus()
+        }
+      }
+      return
+    }
+    if (!session.started) {
+      if (code === 'Escape' && !ev.repeat) panel()
+      return
+    }
+    if (interior.crossing) {
+      ev.preventDefault()
+      return
+    }
+    if (viewing) {
+      ev.preventDefault()
+      if (!ev.repeat && (code === 'KeyM' || code === 'Escape')) toggleMap()
+      return
+    }
+    if (matches(code, 'pack') || matches(code, 'phone') || (sheet && code === 'Escape')) {
+      ev.preventDefault()
+      if (!ev.repeat) {
+        const dest = matches(code, 'pack') ? 'pack' : matches(code, 'phone') ? 'phone' : ''
+        if (!dest || sheet === dest || (dest === 'phone' && apps.includes(sheet))) closeSheet()
+        else showSheet(dest)
+      }
+      return
+    }
+    if (sheet || session.paused) return
+    if (code === 'Escape') {
+      if (!ev.repeat) panel()
+      return
+    }
+    if (Object.keys(binds).some((id) => matches(code, id))) ev.preventDefault()
+    if (ev.repeat) return
+    if (playerState.out && !playerState.shop) {
+      if (code === 'KeyM') {
+        ev.preventDefault()
+        toggleMap()
+        return
+      }
+      if (code === 'AltLeft' && document.pointerLockElement) {
+        ev.preventDefault()
+        session.freeCursor = true
+        controls.unlock()
+        return
+      }
+    }
+    if (!riding() && /^Digit[1-5]$/.test(code)) {
+      selectSlot(+code.slice(-1) - 1)
+      return
+    }
+    if (riding() && /^Digit[1-9]$/.test(code) && playerState.x >= 6.94) {
+      requestFloor(Number(code.slice(-1)), true)
+      playerState.reach = 1
+    }
+    keys[code] = true
+    if (matches(code, 'crouchKey') && prefs.crouch === 'toggle') setDuck(!duck)
+    if (matches(code, 'flash')) flash()
+    if (matches(code, 'interact')) use()
+  }
+
+  window.onkeyup = (ev) => (keys[ev.code] = false)
+
+  window.onblur = clear
+
+  // A mouse click at a threshold uses the same current target as E and touch.
+  r.domElement.addEventListener('click', (ev) => {
+    if (
+      ev.button === 0 &&
+      ev.pointerType !== 'touch' &&
+      session.started &&
+      !session.paused &&
+      !interior.crossing &&
+      threshold()
+    )
+      use(true)
+  })
+
+  window.onpointerdown = (ev) => {
+    if (
+      !session.started ||
+      session.paused ||
+      interior.crossing ||
+      ev.target === radar ||
+      ev.target.closest('button') ||
+      document.pointerLockElement
+    )
+      return
+    if (ev.target.closest('#pad')) session.padId = ev.pointerId
+    else {
+      session.lookId = ev.pointerId
+      last = [ev.clientX, ev.clientY]
+    }
+    input(ev)
+  }
+
+  window.onpointermove = input
+
+  window.onpointerup = window.onpointercancel = (ev) => {
+    if (ev.pointerId === session.padId) {
+      stick = [0, 0]
+      $('pad').firstElementChild.style.transform = ''
+      session.padId = null
+    }
+    if (ev.pointerId === session.lookId) session.lookId = null
+  }
+}
+
+export {
+  arms,
+  height,
+  local,
+  clear,
+  resetDuck,
+  nearEdge,
+  hitsLeaf,
+  interact,
+  updatePlayer,
+  createHands,
+  spawn,
+  bindControls,
+}
