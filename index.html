@@ -251,6 +251,21 @@ body:has(#touch:not([hidden])) kbd{display:none}
  <section id=lift hidden><h2 id=liftTitle>Выберите этаж</h2><div id=levels></div></section>
  <footer><button id=defaults>Сбросить</button><button id=reset>Вернуться к кв. 152</button><button class=red id=resume>Назад</button></footer>
 </article></div>
+<div id="bootNotice" role="status" style="position:fixed;bottom:5%;left:50%;transform:translateX(-50%);z-index:200;background:#11151bf2;border-radius:8px;padding:12px 18px;text-align:center;width:max-content;max-width:90vw">Загрузка игры…</div>
+<script>
+(function(){
+ const notice=document.getElementById('bootNotice'),view=document.getElementById('view')
+ function warn(msg){notice.hidden=false;notice.textContent=msg}
+ window.addEventListener('error',function(e){
+   if(!notice.hidden && notice.textContent==='Загрузка игры…')
+     warn('Не удалось запустить игру. '+e.message)
+ })
+ view.addEventListener('webglcontextlost',function(){
+   warn('Потеряно соединение с видеокартой. Закройте лишние вкладки и обновите страницу.')
+ })
+ view.addEventListener('webglcontextrestored',function(){notice.hidden=true})
+})()
+</script>
 <script>/*
 The MIT License
 
@@ -4386,6 +4401,11 @@ document.fonts.load('700 300px poster','НЕ').then(()=>{
  for(let i=0;i<28000;i++){c.globalAlpha=rand()*.9;c.fillRect(rand()*1500,rand()*300,rand()**4*5+1,rand()*3)}
  for(let i=0;i<130;i++){c.save();c.translate(rand()*1400,rand()*300);c.rotate(rand()*3);c.fillRect(0,0,rand()*60,rand()*1.4);c.restore()}
 })
+// Older WebKit versions lack roundRect on the texture canvas.
+function roundedPath(ctx,...args){
+ if(ctx.roundRect)ctx.roundRect(...args)
+ else ctx.rect(...args.slice(0,4))
+}
 const auto='ontouchstart'in window||navigator.maxTouchPoints>0
 const quality=$('quality')
 const defaults={
@@ -4549,13 +4569,27 @@ for(const id of settingIds)$(id).oninput=()=>{
 }
 quality.oninput=()=>{
  const i=quality.selectedIndex
- prefs.quality=i;prefs.shadows=prefs.bloom=i>=2
+ prefs.quality=i;prefs.shadows=i>=2;prefs.bloom=canBloom&&i>=2
  refreshMenu();settings();savePreferences()
 }
 $('defaults').onclick=()=>{
  cancelBinding();prefs={...defaults};resetDuck();refreshMenu();settings();savePreferences()
 }
-readPreferences();refreshMenu();selectPrefsTab(0)
+// Avoid the costly bloom and shadow passes on devices without float render targets.
+const gl=$('view').getContext('webgl2',{antialias:true,alpha:true}) || $('view').getContext('webgl2',{antialias:false,alpha:true})
+if(!gl){
+ $('bootNotice').textContent='Для игры нужен WebGL 2. Включите аппаратное ускорение или откройте игру в другом браузере.'
+ $('start').disabled=$('config').disabled=true
+ return
+}
+const debugGL=gl.getExtension('WEBGL_debug_renderer_info')
+const softwareGL=debugGL&&/swiftshader|llvmpipe|software rasterizer/i.test(gl.getParameter(debugGL.UNMASKED_RENDERER_WEBGL))
+const canBloom=!!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float'))
+if(softwareGL||!canBloom)Object.assign(defaults,{quality:1,bloom:false,shadows:false})
+Object.assign(prefs,defaults)
+readPreferences()
+if(!canBloom){prefs.bloom=false;$('bloom').disabled=true}
+refreshMenu();selectPrefsTab(0)
 for(const row of document.querySelectorAll('.steps')){
  Array.from(quality.options).forEach(({text},i)=>{
    const b=document.createElement('button')
@@ -4565,7 +4599,7 @@ for(const row of document.querySelectorAll('.steps')){
  })
 }
 
-const scene=new T.Scene(),cam=new T.PerspectiveCamera(72,1,.026,160),r=new T.WebGLRenderer({canvas:$('view'),antialias:true}),controls=new PointerLockControls(cam,r.domElement)
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(72,1,.026,160),r=new T.WebGLRenderer({canvas:$('view'),context:gl,antialias:true}),controls=new PointerLockControls(cam,r.domElement)
 cam.rotation.order='YXZ';scene.add(cam);r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.12
 scene.background=new T.Color(0x050b18);scene.fog=new T.FogExp2(0x101e34,.031)
 const comp=new EffectComposer(r),bloom=new UnrealBloomPass(new T.Vector2(500,300),.33,.55,.86)
@@ -4652,13 +4686,13 @@ function surface(kind,color,size){
    for(let k=1;k<=3;k++){
      const v=height-(3-k)*17
      c.fillStyle='rgb('+v+','+v+','+v+')'
-     c.beginPath();c.roundRect(x+k,y+k,b-2*k,h-2*k,3);c.fill()
+     c.beginPath();roundedPath(c,x+k,y+k,b-2*k,h-2*k,3);c.fill()
    }
    continue
  }
  c.fillStyle=kind==='tile'?'#292729':'#80735f';c.fillRect(x,y,b,h)
- c.fillStyle='#e8ddc5';c.beginPath();c.roundRect(x+2,y+2,b-3,h-3,4);c.fill()
- c.fillStyle=color;c.beginPath();c.roundRect(x+2,y+5,b-4,h-7,4);c.fill()
+ c.fillStyle='#e8ddc5';c.beginPath();roundedPath(c,x+2,y+2,b-3,h-3,4);c.fill()
+ c.fillStyle=color;c.beginPath();roundedPath(c,x+2,y+5,b-4,h-7,4);c.fill()
  c.fillStyle='rgba(20,12,7,'+rand()*.14+')';c.fill()
  }}
  if(painted)c.globalAlpha=.35
@@ -6767,7 +6801,7 @@ function paintPlan(c,full){
  for(const [X,Z] of stops){
    c.save();c.translate(px(X),py(Z));c.scale(full?1:.48,full?1:.48)
    c.fillStyle='#493c2a';c.strokeStyle='#e9c58b';c.lineWidth=1.5
-   c.beginPath();c.roundRect(-10,-10,20,20,5);c.fill();c.stroke()
+   c.beginPath();roundedPath(c,-10,-10,20,20,5);c.fill();c.stroke()
    c.fillStyle='white';c.fillRect(-6,-7,12,12);c.fillRect(-5,5,2,2);c.fillRect(3,5,2,2)
    c.fillStyle='#493c2a';c.fillRect(-4,-5,8,5);c.fillRect(-4,2,2,2);c.fillRect(2,2,2,2)
    c.restore()
@@ -7262,7 +7296,7 @@ for(let i=-1;i<6;i++){
 const pitch=canvas(1536,704,(c,w,h)=>{
  c.fillStyle='#a04f41';c.fillRect(0,0,w,h)
  c.strokeStyle='#e4c4a4';c.lineWidth=4
- for(let i=0;i<4;i++){c.beginPath();c.roundRect(16+i*20,16+i*20,w-32-i*40,h-32-i*40,336-i*20);c.stroke()}
+ for(let i=0;i<4;i++){c.beginPath();roundedPath(c,16+i*20,16+i*20,w-32-i*40,h-32-i*40,336-i*20);c.stroke()}
  for(let i=0;i<12;i++){c.fillStyle=i%2?'#39734d':'#427d53';c.fillRect(276+82*i,86,82,532)}
  c.strokeStyle='white';c.lineWidth=5;c.strokeRect(300,106,936,492)
  c.beginPath();c.moveTo(768,106);c.lineTo(768,598);c.stroke()
@@ -7714,7 +7748,7 @@ function roadUser(index,bus,id){
  spot(0,.018,-half-2.1,4.22,6.41,0xffdd9d,.22)
  spot(0,.013,half+.39,2.44,1.92,0xff3117,.09)
  obj(shadeGeo,carShade,0,.016,0).rotation.x=-PI/2
- if(bus)body.children.at(-1).scale.set(1.2,2,1)
+ if(bus)body.children[body.children.length-1].scale.set(1.2,2,1)
  batch(body)
  for(const s of [-1,1])for(const a of [-1,1]){
    const wheel=rollingWheel.clone(),size=bus?1.52:1
@@ -8064,8 +8098,10 @@ function tone(bus,freq,duration=.28,vol=.13,type='sine',to=freq){
  let o=audio.createOscillator(),a=audio.createGain(),t=audio.currentTime;o.type=type;o.frequency.value=freq;o.frequency.exponentialRampToValueAtTime(to,t+duration);a.gain.value=vol;a.gain.exponentialRampToValueAtTime(.0001,t+duration);o.connect(a).connect(buses[bus]);o.start();o.stop(t+duration)
 }
 function initSound(){
- if(audio){audio.resume();return}
- audio=new AudioContext();gain=audio.createGain();gain.connect(audio.destination)
+ if(audio){audio.resume()?.catch(()=>{});return}
+ const Context=window.AudioContext||window.webkitAudioContext
+ if(!Context)return
+ audio=new Context();gain=audio.createGain();gain.connect(audio.destination)
  for(const id in channelLabels)if(id!=='volume'){
    buses[id]=audio.createGain();buses[id].connect(gain)
  }
@@ -8093,7 +8129,13 @@ function play(){
  for(const id of ['home','hud','kit'])$(id).inert=false
  $('screen').hidden=true;paused=false;controls.enabled=true
  if(!started){$('config').focus();return}
- initSound();$('home').hidden=true;$('hud').hidden=false;document.body.className='';hotbar();resize()
+ $('home').hidden=true;$('hud').hidden=false;document.body.className='';hotbar();resize()
+ // Optional audio must never prevent the first playable frame.
+ try{initSound()}catch(err){
+   console.warn('Не удалось включить звук',err)
+   audio?.close?.()?.catch(()=>{})
+   audio=gain=motor=drive=hum=wind=null
+ }
  if(!mobile&&r.domElement.requestPointerLock)try{r.domElement.requestPointerLock()?.catch(()=>{})}catch{}
 }
 $('start').onclick=()=>{started=true;cam.rotation.set(0,0,0);play();say(mobile?'Осмотритесь движением пальца':keyName(prefs.forward)+' — вперёд   ·   '+keyName(prefs.interact)+' — действие   ·   '+keyName(prefs.flash)+' — фонарь   ·   Esc — пауза',4600)}
@@ -8171,7 +8213,7 @@ onkeydown=ev=>{
    if(code==='Escape'){ev.preventDefault();if(!ev.repeat)play();return}
    if(code==='Tab'){
      const items=[...$('screen').querySelectorAll('button:not([tabindex="-1"]),select,input')].filter(el=>el.getClientRects().length)
-     if(ev.shiftKey&&document.activeElement===items[0]||!ev.shiftKey&&document.activeElement===items.at(-1)){
+     if(ev.shiftKey&&document.activeElement===items[0]||!ev.shiftKey&&document.activeElement===items[items.length-1]){
        ev.preventDefault();items[ev.shiftKey?items.length-1:0].focus()
      }
    }
@@ -9013,7 +9055,7 @@ function makeFlat(num){
  // Each partition has its own paint on both faces.
  function partition(X,Z,w,d,m,n=m,along=w>d){
    const sign=along?1:0
-   rect(X,Z,w,d);home.walls.push(home.solid.at(-1))
+   rect(X,Z,w,d);home.walls.push(home.solid[home.solid.length-1])
    for(let side of [-1,1]){
      const face=(depth,h,y,ext,mat)=>box(X+side*(1-sign)*depth,y,Z+side*sign*depth,along?w:ext,h,along?ext:d,mat)
      face(.04,roomH,roomH/2,.08,side<0?m:n)
@@ -9032,7 +9074,7 @@ function makeFlat(num){
  const startZ=2.512,endZ=6.188,span=endZ-startZ,mid=(startZ+endZ)/2
  function pocket(a,b,m){
    const Z=(a+b)/2
-   rect(5.9,Z,.16,b-a);home.walls.push(home.solid.at(-1))
+   rect(5.9,Z,.16,b-a);home.walls.push(home.solid[home.solid.length-1])
    for(const side of [-1,1]){
      box(5.9+side*.067,1.42,Z,.026,2.84,b-a,side<0?m:wallpaper)
      box(5.9+side*.091,.061,Z,.022,.122,b-a,trim)
@@ -9051,7 +9093,7 @@ function makeFlat(num){
  const balconyX=old?9.295:8.475
  if(old){
  across(5.9,6.97,0,wallpaper);across(10.04,11.85,0,wallpaper)
- rect(7.765,0,1.59,.16);home.walls.push(home.solid.at(-1))
+ rect(7.765,0,1.59,.16);home.walls.push(home.solid[home.solid.length-1])
  box(7.765,.402,0,1.59,.804,.16,wallpaper)
  box(7.765,2.55,0,1.59,.58,.16,wallpaper)
  for(const Y of [.81,2.25])box(7.765,Y,0,1.59,.065,.192,trim)
@@ -9059,7 +9101,7 @@ function makeFlat(num){
  box(7.76,1.53,0,1.56,1.4,.012,new T.MeshBasicMaterial({color:0xabc9df,transparent:true,opacity:.14,depthWrite:false}))
  }else{
    across(5.9,7.73,0,wallpaper);across(10.98,11.85,0,wallpaper)
-   rect(10.1,0,1.76,.16);home.walls.push(home.solid.at(-1))
+   rect(10.1,0,1.76,.16);home.walls.push(home.solid[home.solid.length-1])
    box(10.1,.402,0,1.76,.804,.16,wallpaper)
    box(10.1,2.55,0,1.76,.58,.16,wallpaper)
    for(const Y of [.81,2.25])box(10.1,Y,0,1.76,.065,.192,trim)
@@ -9069,7 +9111,7 @@ function makeFlat(num){
  function sash(a,b,X,Z,w,mat,balcony=false){
    if(X-w/2>a)across(a,X-w/2,Z,mat)
    if(b>X+w/2)across(X+w/2,b,Z,mat)
-   rect(X,Z,w,.18);home.walls.push(home.solid.at(-1))
+   rect(X,Z,w,.18);home.walls.push(home.solid[home.solid.length-1])
    box(X,.398,Z,w,.796,.17,mat);box(X,2.72,Z,w,.24,.17,mat)
    box(X,1.695,Z-.055,w,1.81,.035,night)
    box(X,.8,Z+.081,w+.14,.077,.36,cream)
@@ -9123,7 +9165,7 @@ function makeFlat(num){
          loop.rotation.y=PI/2;dynamic(loop);rings.push(loop)
        }
        target(edge,top-drop/2,Z,gather,drop,.12,()=>pair.goal?'Раздвинуть шторы':'Задвинуть шторы',()=>toggleDrape(pair))
-       pair.parts.push({edge,side,mesh,rings,hit:home.targets.at(-1)})
+       pair.parts.push({edge,side,mesh,rings,hit:home.targets[home.targets.length-1]})
      }
      drawDrape(pair)
    }
@@ -9700,7 +9742,7 @@ function makeFlat(num){
    bar(-.405,-.14,.093,-.405,.561,.093,.022,metal)
  },()=>showSheet('fridge'))
  target(3.258,1.071,5.706,.95,2,.618,'Взять продукты',()=>showSheet('fridge'),()=>studio.fridge.goal===1)
- studio.fridge=studio.panels.at(-1)
+ studio.fridge=studio.panels[studio.panels.length-1]
  const chrome=new T.MeshStandardMaterial({color:0xd4d8dc,metalness:.75,roughness:.3})
  const cloth=F.paint('#353031',c=>{
    for(let j=0;j<3;j++)for(let i=0;i<3;i++){
@@ -11358,5 +11400,6 @@ function frame(now){
  drawRadar()
  if(high)comp.render();else r.render(scene,cam)
 }
+$('bootNotice').hidden=true
 requestAnimationFrame(frame)
 })();</script></body></html>
