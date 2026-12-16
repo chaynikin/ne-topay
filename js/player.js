@@ -435,6 +435,13 @@ function number(n, i = playerState.entrance) {
   return [a + 1, a < 47 ? a + 64 : a + 127, n, a + 190][i]
 }
 
+// Keep the narrow hardware target independent of the broad doorway prompt.
+export function aimingAtCylinder(rotor) {
+  const offset = rotor.getWorldPosition(new V()).sub(cam.position)
+  const along = offset.dot(cam.getWorldDirection(new V()))
+  return along > 0 && offset.lengthSq() - along * along < 0.078 ** 2
+}
+
 function interact() {
   if (promptThreshold()) return true
   let best = 2.38,

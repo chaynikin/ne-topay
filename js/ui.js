@@ -615,7 +615,7 @@ function drawSheet() {
       html += line(fridgePage ? 'Из рюкзака' : 'Спрятать улики в шкаф')
       let any = false
       bag.forEach((k, i) => {
-        if (k && (fridgePage ? goods[k][3] : ['speaker', 'pizza', 'box'].includes(k))) {
+        if (k && (fridgePage ? goods[k][3] : ['speaker', 'pizza', 'box', 'key152'].includes(k))) {
           html += line(
             '<strong>' + goods[k][0] + '</strong>',
             btn('store ' + i, fridgePage ? 'Положить' : 'Спрятать'),
@@ -923,6 +923,7 @@ function inventory() {
   speakerPlaced = true
 
   bag = Array(10).fill(null)
+  if (playerState.character === 'Даня') bag[0] = 'key152'
   fridge = ['water', 'energy', 'pizza', 'chips']
   cart = {}
   messages = [
@@ -932,6 +933,7 @@ function inventory() {
   ]
 
   goods = {
+    key152: ['Ключ от кв. 152', 0.035, 1, 0, 'M14 10a5 5 0 1 0-4 4L3 21h5v-3h3v-3l3-3zM16 7h1'],
     pizza: ['Пицца', 0.68, 2, 310, 'M12 3 2 19Q12 23 22 19ZM4 16Q12 20 20 16M11 11h1m2 3h1m-7 0h1'],
     energy: ['Энергетик', 0.34, 2, 110, 'M8 3h8v18H8zM9 5h6m-2 3-3 5h4l-3 4'],
     chips: ['Чипсы', 0.14, 3, 95, 'M5 3h14l-1 6v6l1 6H5l1-6V9zM6 6h12M6 18h12M9 13q3-7 6 0-3 4-6 0'],

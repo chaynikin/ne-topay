@@ -41,6 +41,8 @@ import {
   dynamic,
   knock,
   bells,
+  door as entranceDoor,
+  keyCylinders,
   mould,
   rim,
   disc,
@@ -49,11 +51,49 @@ import {
   rounded,
   entrances,
 } from './world.js'
-import { arms, height, clear, nearEdge } from './player.js'
+import { aimingAtCylinder, arms, height, clear, nearEdge } from './player.js'
 import { say, order, speakerOn, speakerPlaced, bag, messages, take, showSheet } from './ui.js'
 import { T } from './vendor/three.js'
 
 export const homes = new Map()
+
+let keyTurn = null
+function turnKey(cylinder) {
+  if (keyTurn || interior.crossing) return
+  if (!bag.includes('key152')) return say('Нужен ключ Дани')
+  keyTurn = { cylinder, t: 0 }
+  cylinder.key.visible = true
+  sound(1150, 0.092, 0.084, 'triangle', 387)
+}
+
+function advanceLocks(dt) {
+  if (keyTurn) {
+    const { cylinder } = keyTurn
+    const t = (keyTurn.t = Math.min(1, keyTurn.t + dt / 0.61))
+    const start = interior.locked152 ? 1 : 0
+    const angle = start + (1 - 2 * start) * T.MathUtils.smoothstep(t, 0.17, 0.82)
+    cylinder.key.position.z = 0.055 * (1 - Math.sin(PI * t))
+    for (const c of keyCylinders) c.rotor.rotation.z = (angle * PI) / 2
+    if (t === 1) {
+      interior.locked152 = !interior.locked152
+      cylinder.key.visible = false
+      keyTurn = null
+      sound(296, 0.16, 0.12, 'square', 71)
+      say(interior.locked152 ? 'Закрыто на ключ' : 'Замок открыт', 950)
+    }
+  }
+  for (const d of interior.flatWorld?.leaves || []) {
+    if (!d.latch) continue
+    const goal = d.latched ? PI / 2 : 0
+    const diff = goal - d.latch.rotation.z
+    d.latch.rotation.z += clamp(diff, -dt * 6, dt * 6)
+  }
+}
+
+function lockedPrompt() {
+  const text = bag.includes('key152') ? 'Заперто · Наведите на замок' : 'Нужен ключ Дани'
+  return [text, () => say(text)]
+}
 
 // Measure in the floor plane. Looking up, down or crouching must not move
 // the target. Only the entrance-three landing and the inside hall own a portal.
@@ -75,7 +115,17 @@ function threshold() {
   const distance = Math.hypot(dx, dz),
     yaw = cam.rotation.y
   const facing = -Math.sin(yaw) * dx - Math.cos(yaw) * dz
-  if (distance > doorRange + 1e-6 || facing < 0.48 * distance) return null
+  if (distance > doorRange + 1e-6) return null
+  if (num === 152) {
+    const lock = keyCylinders.find((c) => c.indoor === inside && aimingAtCylinder(c.rotor))
+    if (keyTurn && (lock || facing >= 0.48 * distance)) return ['Поворот ключа', () => {}]
+    if (lock) {
+      if (!bag.includes('key152')) return lockedPrompt()
+      return [interior.locked152 ? 'Открыть ключом' : 'Закрыть на ключ', () => turnKey(lock)]
+    }
+  }
+  if (facing < 0.48 * distance) return null
+  if (num === 152 && interior.locked152) return lockedPrompt()
   if (inside && num === 152 && order?.time === 0 && !order.rope && cam.rotation.x < -0.59)
     return ['Забрать заказ', () => showSheet('collect')]
   return inside
@@ -1027,14 +1077,18 @@ function makeFlat(num) {
       drapes(3.28, 0.346, 3.84, 1.72, 0.35, 0x9caea6)
     }
   }
+  const white = new T.MeshStandardMaterial({ color: 0xf4f5f7, roughness: 0.52 })
+  white.userData.finish = true
+  const silver = new T.MeshStandardMaterial({ color: 0xd9dfe5, metalness: 0.59, roughness: 0.26 })
   // Local X follows the threshold. Positive Z faces the hallway for horizontal doors.
-  function opening(name, X, Z, w, vertical, angle, isOpen = false, front = false, reverse = false) {
+  function opening(name, X, Z, w, vertical, angle, isOpen = false, reverse = false) {
     const a = vertical ? -PI / 2 : reverse ? PI : 0
     at(X, 0, Z, a, () => {
-      const paint = front ? walnut : old && X === 5.9 ? oak : old ? 0xe2bf8d : cream
+      const paint = old ? (X === 5.9 ? oak : 0xe2bf8d) : Z === 0 ? cream : white
+      const hardware = old || Z === 0 ? brass : silver
       const lintel = Z === 0 ? wallpaper : X === 5.9 || reverse ? kitchen : hall
       box(0, 2.55, 0, w, 0.58, 0.16, lintel)
-      if (!front && !reverse)
+      if (!reverse)
         box(
           0,
           2.545,
@@ -1054,8 +1108,8 @@ function makeFlat(num) {
       at(-width / 2, 0, 0, 0, () => {
         const pivot = drawing.root
         for (let y of [0.248, 1.088, 1.964]) {
-          bar(0, y, 0, 0, y + 0.151, 0, 0.026, brass)
-          for (let j of [0, 0.074, 0.141]) bar(0, y + j, 0, 0, y + j + 0.011, 0, 0.028, walnut)
+          bar(0, y, 0, 0, y + 0.151, 0, 0.026, hardware)
+          for (let j of [0, 0.074, 0.141]) bar(0, y + j, 0, 0, y + j + 0.011, 0, 0.028, old ? walnut : metal)
         }
         const glazed = Z === 0
         if (glazed) {
@@ -1086,9 +1140,9 @@ function makeFlat(num) {
                 let Y = j > 0 ? 1.57 : 0.562,
                   H = j > 0 ? 1.007 : 0.78
                 mould(0, Y, 0.03, width - 0.24, H, 0.047, 0.024, paint)
-                box(0, Y, 0.035, width - 0.35, H - 0.11, 0.022, paint)
+                box(0, Y, old ? 0.035 : 0.032, width - 0.35, H - 0.11, old ? 0.022 : 0.006, paint)
               }
-            disc(side * (width * 0.5 - 0.13), 1.04, 0.061, 0.053, 0.065, brass)
+            disc(side * (width * 0.5 - 0.13), 1.04, 0.061, 0.053, 0.065, hardware)
             bar(
               side * (width * 0.5 - 0.13),
               1.04,
@@ -1097,55 +1151,55 @@ function makeFlat(num) {
               1.04,
               0.102,
               0.02,
-              brass,
+              hardware,
             )
-            if (front) {
-              const bolt = side * (width / 2 - 0.133)
-              for (const y of [0.785, 1.277]) {
-                rounded(bolt, y, 0.049, 0.112, 0.128, 0.03, brass)
-                disc(bolt, y, 0.071, 0.036, 0.027, metal)
-                if (side < 0) rounded(bolt, y, 0.099, 0.074, 0.025, 0.048, brass)
-              }
-              if (side < 0) {
-                rounded(bolt, 1.76, 0.051, 0.23, 0.068, 0.025, metal)
-                bar(bolt - 0.107, 1.76, 0.079, bolt + 0.085, 1.76, 0.079, 0.016, brass)
-                disc(bolt + 0.047, 1.76, 0.102, 0.018, 0.061, brass)
-              }
-              disc(0, 1.56, 0.058, 0.035, 0.038, brass)
-              disc(0, 1.56, 0.08, 0.019, 0.011, ink)
-            }
           })
-        if (!front) {
-          const leaf = {
-            pivot,
-            name,
-            X,
-            Z,
-            width,
-            vertical,
-            angle,
-            reverse,
-            p: isOpen ? 1 : 0,
-            goal: isOpen ? 1 : 0,
-          }
-          home.leaves.push(leaf)
-          pose(leaf)
-          movable(pivot)
+        const privacy = !old && (name === 'Ванная' || name === 'Туалет')
+        let latch
+        if (privacy) {
+          const x = width - 0.13
+          disc(x, 0.84, 0.056, 0.055, 0.044, silver)
+          at(x, 0.84, 0.093, 0, () => {
+            latch = drawing.root
+            rounded(0, 0, 0, 0.033, 0.091, 0.042, silver)
+            box(0, 0.022, 0.022, 0.007, 0.024, 0.004, ink)
+            movable(latch)
+          })
         }
+        const leaf = {
+          pivot,
+          name,
+          X,
+          Z,
+          width,
+          vertical,
+          angle,
+          reverse,
+          p: isOpen ? 1 : 0,
+          goal: isOpen ? 1 : 0,
+        }
+        if (latch) Object.assign(leaf, { latch, latched: false })
+        home.leaves.push(leaf)
+        pose(leaf)
+        movable(pivot)
       })
     })
   }
-  opening('Вход', 4.57, 12.4, 1.42, false, 0, false, true)
+  // Fill the existing 1.42 m opening around the original 1.18 m landing assembly.
+  for (const side of [-1, 1]) box(4.57 + side * 0.65, 1.09, 12.4, 0.12, 2.18, 0.16, hall)
+  box(4.57, 2.51, 12.4, 1.42, 0.66, 0.16, hall)
+  entranceDoor(num, 4.57, 12.4, PI, true)
+  if (!old && interior.locked152) for (const c of keyCylinders) c.rotor.rotation.z = PI / 2
   rect(4.57, 12.4, 1.42, 0.14)
   if (old) opening('Кухня', 4.17, 6.3, 1.42, false, 1.91, true)
-  else opening('Кухня', 4.83, 6.3, 1.46, false, -PI / 2, true, false, true)
+  else opening('Кухня', 4.83, 6.3, 1.46, false, -PI / 2, true, true)
   opening('Гостиная', 8.39, 8.7, 1.5, false, PI / 2, true)
   opening(old ? 'Кладовая' : 'Детская', 11.85, 10.03, 1.48, true, PI / 2, true)
   opening('Ванная', 3.25, 7.72, 1.38, true, PI / 2)
   opening('Туалет', 3.25, 10.69, 1.32, true, PI / 2)
   if (old) opening('Кухня', 5.9, 3, 1.3, true, PI / 2)
   else {
-    const frame = cream
+    const frame = white
     const edgeStrip = 0.045
     const barSize = 0.032
     const paneSize = (leafWidth - 2 * edgeStrip - barSize) / 2
@@ -1242,7 +1296,7 @@ function makeFlat(num) {
     home.glass = { rt, panels, last: -1, frosted }
     home.leaves.push(...panels)
   }
-  opening('Балкон', balconyX, 0, 1.49, false, PI / 2, old, false, true)
+  opening('Балкон', balconyX, 0, 1.49, false, PI / 2, old, true)
   function feet(X, Z, w, d, h, m = oak) {
     for (let a of [-1, 1])
       for (let b of [-1, 1]) box(X + a * (w / 2 - 0.068), h / 2, Z + b * (d / 2 - 0.068), 0.078, h, 0.078, m)
@@ -4577,7 +4631,9 @@ function leaveFlat() {
 }
 
 function transition(num, rope = false) {
-  if (interior.crossing) return
+  if (interior.crossing || keyTurn) return
+  if (!rope && interior.locked152 && (num === 152 || (num === 0 && interior.flatWorld?.num === 152)))
+    return say(lockedPrompt()[0])
   interior.crossing = true
   clear()
   session.padId = session.lookId = null
@@ -4691,6 +4747,7 @@ function flatClear(X, Z) {
 }
 
 function toggleLeaf(d) {
+  if (d.latched || d.latch?.rotation.z) return say('Заперто изнутри')
   if (
     (interior.distraction || interior.flatWorld.walk > 0) &&
     interior.flatWorld.num === 145 &&
@@ -4776,7 +4833,17 @@ function aimFlat() {
       0.13,
     )
 
-    choose(t, d.name + ' · ' + (d.goal ? 'Закрыть' : 'Открыть'), () => toggleLeaf(d))
+    if (d.latch && !d.p && !d.goal && p.x < d.X && Math.abs(p.z - d.Z) < 1.86) {
+      const lockHit = rayBox(p, v, d.X - 0.095, 0.84, d.bz - 0.13, 0.12, 0.19, 0.19)
+      choose(lockHit, d.latched ? 'Открыть замок' : 'Закрыть изнутри', () => {
+        if (d.p || d.goal || playerState.x >= d.X) return
+        d.latched = !d.latched
+        sound(831, 0.093, 0.092, 'triangle', 158)
+      })
+    }
+    choose(t, d.latched ? 'Заперто изнутри' : d.name + ' · ' + (d.goal ? 'Закрыть' : 'Открыть'), () =>
+      toggleLeaf(d),
+    )
   }
   const mirror = interior.flatWorld.mirror
   for (const d of mirror.doors) {
@@ -4877,6 +4944,7 @@ function updateGranny(h, dt) {
 let tune = 0
 
 function tickHome(dt, elapsed) {
+  advanceLocks(dt)
   const step = Math.min(elapsed, 0.5)
   if (order?.time) {
     order.time = Math.max(0, order.time - step)

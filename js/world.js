@@ -587,7 +587,9 @@ function disc(x, y, z, r, depth, m) {
   return bar(x, y, z - depth / 2, x, y, z + depth / 2, r, m)
 }
 
-function door(n, x, z, a) {
+// Shared by the landing and the isolated entrance hall.
+export const keyCylinders = []
+export function door(n, x, z, a, indoor = false) {
   at(x, 0, z, a, () => {
     let m = n % 2 ? brown : black
     box(0, 1.09, 0, 1.18, 2.18, 0.115, blackVoid)
@@ -625,7 +627,21 @@ function door(n, x, z, a) {
     for (let h of [0.934, 1.124]) {
       disc(0.412, h, 0.152, 0.031, 0.033, metal)
       disc(0.412, h, 0.176, 0.021, 0.023, brass)
-      box(0.412, h, 0.189, 0.005, 0.023, 0.004, blackVoid)
+      if (n !== 152) box(0.412, h, 0.189, 0.005, 0.023, 0.004, blackVoid)
+      else
+        at(0.412, h, 0.189, 0, () => {
+          const rotor = drawing.root
+          box(0, 0, 0, 0.005, 0.023, 0.004, blackVoid)
+          at(0, 0, 0, 0, () => {
+            const key = drawing.root
+            bar(0, 0, -0.013, 0, 0, 0.071, 0.006, metal)
+            rim(0, 0, 0.096, 0.026, 0.006, brass).scale.x = 0.63
+            box(0, -0.009, 0.034, 0.008, 0.015, 0.029, brass)
+            key.visible = false
+            keyCylinders.push({ indoor, rotor, key })
+          })
+          dynamic(rotor)
+        })
     }
     disc(0.412, 1.022, 0.159, 0.032, 0.036, brass)
     disc(0.412, 1.022, 0.202, 0.017, 0.074, metal)
@@ -634,7 +650,7 @@ function door(n, x, z, a) {
     box(0, 0.009, 0.38, 0.94, 0.016, 0.56, brown)
     for (let i = -4; i <= 4; i++) box(i * 0.099, 0.019, 0.38, 0.012, 0.008, 0.51, black)
     spot(0, 0.022, 0.23, 2, 1)
-    if (n === 145) {
+    if (n === 145 && !indoor) {
       let before = drawing.root
       drawing.root = leak = group()
       box(-0.214, 0.049, 0.176, 0.543, 0.012, 0.025, ruby)

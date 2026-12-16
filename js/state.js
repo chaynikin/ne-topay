@@ -1,5 +1,6 @@
 // Live state shared across systems. Scene objects are owned by their builders.
 export const playerState = {
+  character: 'Даня',
   x: 0,
   y: 0,
   z: 0,
@@ -27,6 +28,7 @@ export const session = {
 }
 export const interior = {
   flatWorld: null,
+  locked152: false,
   crossing: false,
   balance: 850,
   consoleOn: false,
