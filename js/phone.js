@@ -1,6 +1,6 @@
 import { handset } from './handset.js'
 import { interior, playerState as player } from './state.js'
-import { uiTone } from './main.js'
+import { cam, uiTone } from './main.js'
 
 export const shops = [
   { name: 'TOTOPIZZA', color: '#ff6900', accent: '#ff6900', logo: 'T', tag: 'Пицца из печи' },
@@ -469,8 +469,12 @@ function paint(minute) {
     else store()
   }
   text(time, 33, 24, 16, white, 700)
-  box(150, 11, 90, 25, 13, '#05070b')
-  box(219, 18, 11, 11, 6, '#16233c')
+  const sheen = c.createLinearGradient(0, 0, 390, 630)
+  sheen.addColorStop(0, '#ffffff28')
+  sheen.addColorStop(0.42, '#ffffff05')
+  sheen.addColorStop(0.43, '#ffffff00')
+  sheen.addColorStop(1, '#b1ceff0a')
+  box(0, 0, 390, 800, 0, sheen)
   for (let j = 0; j < 4; j++) box(260 + j * 5, 31 - j * 3, 3, 4 + j * 3, 1, white)
   text('5G   ' + Math.max(1, 92 - Math.floor(now / 180)) + '%', 288, 26, 15, white, 700)
   box(127, 778, 136, 6, 3, app < 0 || app === 2 ? white : ink)
@@ -511,6 +515,7 @@ export function renderPhone(renderer, dt, clock) {
     stamp = ''
   }
   progress = Math.min(1, Math.max(0, progress + dt * (open ? 3.9 : -4.7)))
+  player.phoneLift = progress
   if (!progress) return
   if (now >= nextMessage || (pending && now >= pending.time)) {
     const reply = pending && now >= pending.time
@@ -536,5 +541,10 @@ export function renderPhone(renderer, dt, clock) {
     paint(minute)
     stamp = key
   }
-  model.draw(renderer, progress)
+  model.draw(renderer, progress, clock, cam)
+}
+
+// A real-scale copy is visible only during the elevator's rear-view pass.
+export function phoneReflection() {
+  return model?.reflection
 }

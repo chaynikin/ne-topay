@@ -1,3 +1,4 @@
+import { phoneReflection } from './phone.js'
 import { presets, $, PI, V, clamp, rand, roundedPath, auto, buses, prefs } from './config.js'
 import { drawing, session, playerState, audioNodes, mapState, interior } from './state.js'
 import {
@@ -774,13 +775,17 @@ function cabinMirror(X, Z, angle, w, h) {
   })
 }
 
+let reflectedPhone = false
 function reflectCabin() {
+  const phone = playerState.equipped === 'phone' && phoneReflection()
   if (
     !cabin.visible ||
-    session.paused ||
+    (session.paused && (!phone || reflectedPhone)) ||
     (!riding() && (activeLift().open < 0.05 || playerState.x < 2 || Math.abs(local() - liftZ) > 1.5))
   )
     return
+  reflectedPhone = !!phone
+  if (phone) cam.add(phone)
   const target = r.getRenderTarget(),
     shadows = r.shadowMap.autoUpdate
   const shown = [arms, sparkles, ...mirrors.map((m) => m.glass)]
@@ -816,6 +821,7 @@ function reflectCabin() {
       r.render(scene, eye)
     }
   } finally {
+    if (phone) cam.remove(phone)
     r.setRenderTarget(target)
     r.shadowMap.autoUpdate = shadows
     shown.forEach((o, i) => (o.visible = previous[i]))

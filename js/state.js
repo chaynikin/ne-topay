@@ -12,6 +12,8 @@ export const playerState = {
   eye: 1.58,
   torch: false,
   equipped: null,
+  phoneLift: 0,
+  handSway: 0,
   charge: 100,
   boost: 0,
   hush: 0,

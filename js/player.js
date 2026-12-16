@@ -70,6 +70,9 @@ let arms,
   skin,
   jointSkin,
   nails,
+  cloth,
+  rib,
+  wardrobeOwner,
   flashRig,
   dip = 0,
   lens,
@@ -140,31 +143,87 @@ function loftHand(sections, m, fold = 0) {
   return obj(g, m, 0, 0, 0)
 }
 
-function finger(start, angles, lengths, radius, thumb = false) {
+function finger(start, angles, lengths, radius, thumb = false, collection = digits) {
   const base = drawing.root,
     chain = []
+  const fixedGrip = collection !== digits
   lengths.forEach((len, j) => {
     const r = radius * (1 - j * 0.085)
     drawing.root = group(...(j ? [0, 0, -lengths[j - 1]] : start))
     chain.push(drawing.root)
     drawing.root.rotation.set(...angles[j])
-    oval(0, 0, 0, r * 1.04, r * 0.99, r * 1.05, j ? jointSkin : skin)
-    loftHand(
-      [
-        [0, r, r],
-        [-len * 0.34, r * 0.98, r * 0.93],
-        [-len * 0.75, r * 0.91, r * 0.89],
-        [-len, r * 0.84, r * 0.83],
-      ],
-      skin,
-    )
+    if (!fixedGrip) {
+      oval(0, 0, 0, r * 1.04, r * 0.99, r * 1.05, j ? jointSkin : skin)
+      loftHand(
+        [
+          [0, r, r],
+          [-len * 0.34, r * 0.98, r * 0.93],
+          [-len * 0.75, r * 0.91, r * 0.89],
+          [-len, r * 0.84, r * 0.83],
+        ],
+        skin,
+      )
+    }
     if (j === lengths.length - 1) {
-      oval(0, 0, -len, r * 0.84, r * 0.83, r * 0.82, skin)
+      if (!fixedGrip) oval(0, 0, -len, r * 0.84, r * 0.83, r * 0.82, skin)
       oval(0, r * 0.806, -len * 0.82, r * 0.61, r * 0.12, len * 0.38, nails)
     }
   })
+  if (fixedGrip) {
+    // When the phalanges stay curled, sweep one skin across all three joints.
+    // The local joint transforms and fingernail still follow the moving digit.
+    drawing.root = chain[0]
+    gripSurface(chain, lengths, radius)
+  }
   drawing.root = base
-  digits.push({ chain, angles, thumb })
+  collection.push({ chain, angles, thumb })
+}
+
+function gripSurface(chain, lengths, radius) {
+  const frame = new T.Matrix4(),
+    rings = [],
+    frames = []
+  for (let j = 0; j < chain.length; j++) {
+    const bone = chain[j]
+    if (j) {
+      bone.updateMatrix()
+      frame.multiply(bone.matrix)
+    }
+    const r = radius * (1 - 0.085 * j),
+      len = lengths[j]
+    const section = (z, w, h, transform = frame) => {
+      rings.push([0, w * r, h * r])
+      frames.push(transform.clone().multiply(new T.Matrix4().makeTranslation(0, 0, -len * z)))
+    }
+    if (j === 0) section(-0.22, 0.37, 0.45)
+    if (!j) section(0, 1, 0.97)
+    section(0.28, 0.99, 0.955)
+    section(0.56, 0.96, 0.93)
+    if (j < chain.length - 1) {
+      section(0.69, 0.92, 0.89)
+      const next = chain[j + 1]
+      const middle = new T.Group()
+      middle.position.copy(next.position)
+      middle.quaternion.slerp(next.quaternion, 0.5)
+      middle.updateMatrix()
+      section(0, 0.935, 0.935, frame.clone().multiply(middle.matrix))
+    } else {
+      section(0.85, 0.91, 0.86)
+      section(1, 0.84, 0.82)
+      section(1 + (0.39 * r) / len, 0.726, 0.69)
+      section(1 + (0.69 * r) / len, 0.47, 0.44)
+      section(1 + (0.82 * r) / len, 0.01, 0.01)
+    }
+  }
+  const g = loftHand(rings, skin).geometry
+  const p = g.attributes.position,
+    v = new V(),
+    pitch = p.count / rings.length
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).applyMatrix4(frames[Math.floor(i / pitch)])
+    p.setXYZ(i, v.x, v.y, v.z)
+  }
+  g.computeVertexNormals()
 }
 
 function clear() {
@@ -649,9 +708,12 @@ function updatePlayer(dt) {
     press = interior.flatWorld?.studio ? 0 : Math.sin(PI * playerState.reach) ** 0.72
   const span = clamp(cam.aspect * 1.18, 0.53, 1)
   const framing = clamp(Math.tan((cam.fov * PI) / 360) / 0.727, 0.68, 1.08)
-  arms.visible = session.started && playerState.equipped !== 'phone'
+  if (wardrobeOwner !== playerState.character) dressSleeves()
+  arms.visible = session.started && playerState.phoneLift < 0.49
   arms.scale.set(clearance * framing, clearance * framing, clearance)
   arms.position.set(0.007 * sway, 0.005 * breath + 0.012 * bob, 0).multiplyScalar(clearance)
+  arms.position.y -= clearance * 0.36 * T.MathUtils.smoothstep(playerState.phoneLift, 0, 0.49)
+  playerState.handSway = sway
   const left = hands[0],
     right = hands[1]
   left.position.set(
@@ -710,6 +772,140 @@ function updatePlayer(dt) {
   return { nearest, o, Y, L, open }
 }
 
+function dressSleeves() {
+  wardrobeOwner = playerState.character
+  const [coat, cuff] = { Даня: [0x75452e, 0x38241e], Кирилл: [0x147fc1, 0x15305d] }[wardrobeOwner] || [
+    0x323d49, 0x1e252e,
+  ]
+  cloth.color.set(coat)
+  rib.color.set(cuff)
+}
+
+function forearm(wrist, s) {
+  drawing.root = wrist
+  loftHand(
+    [
+      [0.34, 0.066, 0.059, 0.11 * s, -0.145],
+      [0.23, 0.058, 0.056, 0.067 * s, -0.088],
+      [0.12, 0.044, 0.044, 0.031 * s, -0.042],
+      [0.045, 0.032, 0.029, 0.008 * s, -0.012],
+      [0, 0.029, 0.023],
+      [-0.029, 0.031, 0.023],
+    ],
+    skin,
+  )
+  loftHand(
+    [
+      [0.4, 0.077, 0.081, 0.14 * s, -0.19],
+      [0.31, 0.082, 0.08, 0.102 * s, -0.129],
+      [0.24, 0.073, 0.071, 0.077 * s, -0.085],
+      [0.207, 0.079, 0.072, 0.062 * s, -0.079],
+      [0.172, 0.063, 0.065, 0.044 * s, -0.058],
+      [0.15, 0.073, 0.066, 0.037 * s, -0.052],
+      [0.133, 0.06, 0.062, 0.032 * s, -0.049],
+      [0.104, 0.065, 0.061, 0.024 * s, -0.036],
+      [0.078, 0.049, 0.048, 0.019 * s, -0.022],
+      [0.067, 0.041, 0.039, 0.017 * s, -0.019],
+    ],
+    cloth,
+    0.043,
+  )
+  loftHand(
+    [
+      [0.086, 0.049, 0.045, 0.02 * s, -0.024],
+      [0.072, 0.048, 0.044, 0.017 * s, -0.019],
+      [0.033, 0.039, 0.036, 0.007 * s, -0.01],
+      [0.028, 0.037, 0.034, 0.006 * s, -0.009],
+      [0.027, 0.023, 0.02, 0.006 * s, -0.009],
+    ],
+    rib,
+    0.012,
+  )
+  for (let j = 0; j < 3; j++)
+    rim(0.008 * s + j * 0.002 * s, -0.011 - j * 0.002, 0.034 + j * 0.008, 0.038 + j * 0.0015, 0.0014, cloth)
+}
+
+// The same anatomical sections and finger chains used by the walking rig.
+// Dimensions here are metres, converted once to screen units at the wrist.
+export function phoneGrip(parent) {
+  const saved = drawing.root
+  drawing.root = parent
+  const grip = group()
+  drawing.root = grip
+  grip.scale.setScalar(5250)
+  const wrist = group(0.055, -0.057, -0.034)
+  const angle = 0.47
+  wrist.rotation.setFromRotationMatrix(
+    new T.Matrix4().makeBasis(
+      new V(Math.sin(angle), Math.cos(angle), 0),
+      new V(0, 0, 1),
+      new V(Math.cos(angle), -Math.sin(angle), 0),
+    ),
+  )
+  forearm(wrist, 1)
+  loftHand(
+    [
+      [0.005, 0.028, 0.022],
+      [-0.016, 0.031, 0.02],
+      [-0.039, 0.039, 0.017],
+      [-0.059, 0.042, 0.014],
+      [-0.072, 0.038, 0.012],
+      [-0.079, 0.024, 0.009],
+      [-0.082, 0, 0],
+    ],
+    skin,
+  )
+  oval(0.019, 0.004, -0.027, 0.017, 0.016, 0.034, skin)
+  drawing.root = grip
+  // Solve local joint rotations from contact points on the back and the rim.
+  const chains = []
+  function digit(points, r, thumb = false) {
+    const positions = points.map((p) => new V(...p).multiplyScalar(0.001))
+    const angles = [],
+      lengths = []
+    const parent = new T.Group().quaternion
+    for (let j = 0; j < positions.length - 1; j++) {
+      const a = positions[j],
+        b = positions[j + 1]
+      lengths.push(a.distanceTo(b))
+      const bone = new T.Group()
+      bone.rotation.setFromRotationMatrix(new T.Matrix4().lookAt(a, b, new V(0, 0, 1)))
+      const absolute = bone.quaternion.clone()
+      bone.quaternion.premultiply(parent.invert())
+      parent.copy(absolute)
+      angles.push([bone.rotation.x, bone.rotation.y, bone.rotation.z])
+    }
+    finger(positions[0].toArray(), angles, lengths, r * 0.001, thumb, chains)
+  }
+  for (let i = 0; i < 4; i++) {
+    const y = 2 - 19 * i
+    digit(
+      [
+        [12 - 7 * i, y - 7, -34],
+        [-20 - i * 2, y, -25],
+        [-48, y + 1, -16],
+        [-49 + i * 0.13, y + 1, 3 - i * 1.6],
+      ],
+      9.65 - i * 0.45,
+    )
+  }
+  digit(
+    [
+      [45, -48, -31],
+      [57, -31, -12],
+      [55, -11, 5],
+      [47, 10, 12],
+    ],
+    13.2,
+    true,
+  )
+  drawing.root = saved
+  const thumb = chains[4]
+  return (breath) => {
+    thumb.chain[0].rotation.x = thumb.angles[0][0] + 0.008 * breath
+  }
+}
+
 function createHands() {
   // Both hand rigs use metres and point down the camera's negative Z axis.
   drawing.root = cam
@@ -719,11 +915,23 @@ function createHands() {
   digits = []
 
   skin = microSurface(0xc28868, 'pores', 0.64)
+  // Fine warm mottling on both the standard hands and the in-hand pose.
+  skin.map = canvas(256, 256, (c) => {
+    c.fillStyle = '#fffcf8'
+    c.fillRect(0, 0, 256, 256)
+    for (let i = 0; i < 2400; i++) {
+      c.fillStyle = i % 3 ? '#ae634112' : '#aa493824'
+      c.beginPath()
+      c.arc((i * 17.814) % 256, (i * i * 9.161) % 256, 0.4 + (i % 3) * 0.55, 0, 2 * PI)
+      c.fill()
+    }
+  })
   jointSkin = tint(skin, 0xb87859)
   nails = new T.MeshStandardMaterial({ color: 0xd9a28a, roughness: 0.5 })
 
-  const cloth = microSurface(0x323d49, 'twill', 0.91)
-  const rib = tint(cloth, 0x1e252e)
+  cloth = microSurface(0x323d49, 'twill', 0.91)
+  rib = tint(cloth, 0x1e252e)
+  dressSleeves()
 
   const grip = microSurface(0x393e41, 'knurl', 0.56, 0.31)
   const anodized = new T.MeshStandardMaterial({ color: 0x434b54, roughness: 0.46, metalness: 0.43 })
@@ -744,47 +952,7 @@ function createHands() {
     drawing.root = hand
     const left = s < 0
     const wrist = group(left ? 0 : 0.036, left ? 0 : -0.037, left ? 0 : 0.076)
-    drawing.root = wrist
-    loftHand(
-      [
-        [0.34, 0.066, 0.059, 0.11 * s, -0.145],
-        [0.23, 0.058, 0.056, 0.067 * s, -0.088],
-        [0.12, 0.044, 0.044, 0.031 * s, -0.042],
-        [0.045, 0.032, 0.029, 0.008 * s, -0.012],
-        [0, 0.029, 0.023],
-        [-0.029, 0.031, 0.023],
-      ],
-      skin,
-    )
-    loftHand(
-      [
-        [0.4, 0.077, 0.081, 0.14 * s, -0.19],
-        [0.31, 0.082, 0.08, 0.102 * s, -0.129],
-        [0.24, 0.073, 0.071, 0.077 * s, -0.085],
-        [0.207, 0.079, 0.072, 0.062 * s, -0.079],
-        [0.172, 0.063, 0.065, 0.044 * s, -0.058],
-        [0.15, 0.073, 0.066, 0.037 * s, -0.052],
-        [0.133, 0.06, 0.062, 0.032 * s, -0.049],
-        [0.104, 0.065, 0.061, 0.024 * s, -0.036],
-        [0.078, 0.049, 0.048, 0.019 * s, -0.022],
-        [0.067, 0.041, 0.039, 0.017 * s, -0.019],
-      ],
-      cloth,
-      0.043,
-    )
-    loftHand(
-      [
-        [0.086, 0.049, 0.045, 0.02 * s, -0.024],
-        [0.072, 0.048, 0.044, 0.017 * s, -0.019],
-        [0.033, 0.039, 0.036, 0.007 * s, -0.01],
-        [0.028, 0.037, 0.034, 0.006 * s, -0.009],
-        [0.027, 0.023, 0.02, 0.006 * s, -0.009],
-      ],
-      rib,
-      0.012,
-    )
-    for (let j = 0; j < 3; j++)
-      rim(0.008 * s + j * 0.002 * s, -0.011 - j * 0.002, 0.034 + j * 0.008, 0.038 + j * 0.0015, 0.0014, cloth)
+    forearm(wrist, s)
     drawing.root = hand
     if (left) {
       loftHand(

@@ -1,3 +1,4 @@
+import { buildGranny } from './granny.js'
 import { streetView } from './street.js'
 import { glazing, aimWindows, moveWindows, obstructs } from './windows.js'
 import { doorRange, $, PI, V, clamp, buses, prefs, keyName } from './config.js'
@@ -3589,7 +3590,7 @@ function makeFlat(num) {
         0.023,
         0x966d49,
       )
-    at(14.479, 0, 6.687, 0, () => {
+    at(14.478, 0.014, 6.687, 0, () => {
       home.broom = drawing.root
       bar(0, 0.08, 0, 0, 2.406, 0, 0.027, oak)
       box(0, 0.074, 0, 0.524, 0.087, 0.153, oak)
@@ -3597,7 +3598,7 @@ function makeFlat(num) {
       movable(drawing.root)
     })
     target(14.479, 2.785, 6.687, 1.18, 0.21, 1.18, 'Постучать шваброй в потолок', () => {
-      if (interior.distraction) return say('Бабушка у телефона')
+      if (interior.distraction || home.walk) return say('Бабушка у телефона')
       home.bang = 1.22
       knock(true)
       buzz([65, 100, 62, 125, 82])
@@ -4208,30 +4209,10 @@ function makeFlat(num) {
   }
   point(8.816, 1.98, -1.269, 0x9abff3, old ? 2.36 : 4.54, 5.691)
   if (old) {
-    // A local, scripted walk for the telephone distraction.
-    at(14.479, 0, 6.687, 0, () => {
-      home.granny = drawing.root
-      const dress = 0x594455
-      for (let a of [-1, 1]) {
-        bar(a * 0.123, 0.117, 0, a * 0.123, 0.63, 0, 0.066, 0x443630)
-        rounded(a * 0.123, 0.078, 0.04, 0.155, 0.142, 0.258, walnut)
-        bar(a * 0.222, 1.183, 0, a * 0.316, 0.914, 0.065, 0.079, dress)
-        bar(a * 0.316, 0.914, 0.065, a * 0.22, 0.877, 0.231, 0.063, 0xd1a181)
-        oval(a * 0.22, 0.877, 0.231, 0.068, 0.094, 0.069, 0xd1a181)
-      }
-      obj(new T.CylinderGeometry(0.194, 0.326, 0.909, 18), dress, 0, 0.809, 0)
-      oval(0, 1.154, 0, 0.306, 0.237, 0.234, dress)
-      oval(0, 1.476, 0.094, 0.183, 0.208, 0.184, 0xd8ad8d)
-      oval(0, 1.578, 0.038, 0.203, 0.17, 0.192, 0xc3b9ab)
-      oval(0, 1.657, -0.112, 0.105, 0.099, 0.098, 0xc3b9ab)
-      oval(0, 1.455, 0.271, 0.039, 0.047, 0.061, 0xc68e6f)
-      for (let a of [-1, 1]) {
-        rim(a * 0.073, 1.508, 0.266, 0.059, 0.009, ink)
-        oval(a * 0.073, 1.504, 0.264, 0.016, 0.019, 0.016, ink)
-      }
-      bar(-0.022, 1.507, 0.278, 0.022, 1.507, 0.278, 0.009, ink)
-      movable(drawing.root)
-    })
+    const character = buildGranny({ paint: F.paint, surfaceGrid, movable })
+    home.granny = character.base
+    home.poseGranny = character.pose
+    home.granny.rotation.y = PI / 2
     roomScene.add(home.granny, home.broom)
     home.walk = interior.distraction ? Math.min(3, (35 - interior.distraction) * 0.412) : 0
   }
@@ -4970,14 +4951,17 @@ function updateGranny(h, dt) {
     [c, d] = grannyPath[i + 1]
   const g = h.granny,
     travel = h.walk > 0 && h.walk < 3
-  g.position.set(a + (c - a) * t, travel ? Math.abs(Math.sin(clock * 6)) * 0.041 : 0, b + (d - b) * t)
-  g.rotation.y = travel ? Math.atan2((c - a) * distance, (d - b) * distance) : h.walk ? PI : -0.87
+  g.position.set(a + (c - a) * t, 0, b + (d - b) * t)
+  const heading = travel ? Math.atan2((c - a) * distance, (d - b) * distance) : h.walk ? PI : PI / 2
+  const turn = heading - g.rotation.y
+  g.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 11))
   g.visible = Math.hypot(g.position.x - playerState.x, g.position.z - playerState.z) > 0.385
   h.ringer.intensity = interior.distraction && travel && Math.sin(clock * 14) > 0 ? 2.5 : 0
   h.bang = Math.max(0, (h.bang || 0) - dt)
-  const strike = Math.abs(Math.sin(h.bang * PI * 2.52))
-  h.broom.position.set(14.886, 0.014 + 0.458 * strike, 6.687)
-  h.broom.rotation.z = 0.17
+  const strike = Math.sin((h.bang * PI * 3) / 1.22) ** 2
+  h.poseGranny(dt, clock, h.walk, distance, strike)
+  h.broom.position.set(14.478, 0.014 + 0.424 * strike, 6.687)
+
   h.broom.visible = true
   if (interior.flatWorld === h) {
     h.pendulum.rotation.z = 0.27 * Math.sin(clock * PI)
