@@ -210,7 +210,16 @@ function desktop(time, day) {
     })
   })
   if (player.peephole) cameraWidget(c)
-  button('Дневник выживания', 68, 646, 254, 39, '#775639', openBook)
+  // Keep the notebook below the apps so it also fits with the peephole feed.
+  box(68, 646, 254, 39, 17, '#775639')
+  c.save()
+  c.translate(88, 655)
+  c.strokeStyle = '#ffedca'
+  c.lineWidth = 1.8
+  c.stroke(new Path2D('M11 4Q6 1 1 3V18Q6 16 11 19Q16 16 21 18V3Q16 1 11 4V19'))
+  c.restore()
+  text('Дневник выживания', 121, 666, 18, white, 700, 'left', 186)
+  hit(68, 646, 254, 39, openBook)
   button('Убрать телефон', 68, 691, 254, 54, '#ffffff21', api.close)
 }
 function deliveryStatus() {

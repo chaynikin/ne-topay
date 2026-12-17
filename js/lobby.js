@@ -24,25 +24,28 @@ function paint() {
       : room.bots
         ? 'Бот · занять'
         : 'Свободно'
-    b.disabled = !!seat
+    b.disabled = !!seat && seat !== mine()
     b.classList.toggle('mySeat', seat === mine())
-    b.title = perk
+    b.title = seat === mine() ? 'Освободить героя' : perk
     b.append(who, state)
-    b.onclick = () => pick({ role })
+    b.onclick = () => pick({ role: seat === mine() ? null : role })
     $('roster').append(b)
   })
+  $('readyUp').disabled = mine().role === null
   $('readyUp').textContent = mine().ready ? 'Не готов' : 'Готов'
   $('beginRoom').hidden = !room.host
   $('beginRoom').disabled = !canStart()
   $('netPace').value = room.pace
   $('fillBots').checked = room.bots
   $('netPace').disabled = $('fillBots').disabled = !room.host
+  const waitingForRole = room.players.filter((p) => p.role === null)
+  if (waitingForRole.length) return status('Выбирают героя · ' + waitingForRole.map((p) => p.name).join(', '))
   status(
     room.players.filter((p) => p.ready).length +
       ' из ' +
       room.players.length +
       ' готовы · ' +
-      (room.host ? 'Выбери героя и дождись друзей' : 'Игру запустит хозяин'),
+      'Нажми свою карточку, чтобы освободить героя',
   )
 }
 function waiting(value) {

@@ -77,14 +77,15 @@ function seat(id, name) {
   publish()
 }
 function change(player, { role, ready }) {
-  if (Number.isInteger(role) && role >= 0 && role < 6 && !occupied(role)) {
+  if (role === null || (Number.isInteger(role) && role >= 0 && role < 6 && !occupied(role))) {
     player.role = role
     player.ready = false
   }
-  if (typeof ready === 'boolean') player.ready = ready
+  if (typeof ready === 'boolean') player.ready = ready && player.role !== null
   publish()
 }
 export function pick(data) {
+  if (room.live || !mine()) return
   if (room.host) change(mine(), data)
   else sendHost({ type: 'pick', ...data })
 }
@@ -95,7 +96,7 @@ export function options(bots, pace) {
   publish()
 }
 export function canStart() {
-  return room.host && room.players.length > 0 && room.players.every((p) => p.ready)
+  return room.host && room.players.length > 0 && room.players.every((p) => p.ready && p.role !== null)
 }
 export function startRoom() {
   if (canStart() && !room.live) {
@@ -174,14 +175,19 @@ function fromHost(d) {
   if (!validData(d)) return
   if (['world', 'start', 'lobby'].includes(d.type)) {
     const seats = d.players
+    if (!Array.isArray(seats)) return
+    const assigned = seats.filter((p) => p?.role !== null)
     if (
-      !Array.isArray(seats) ||
+      (d.type !== 'lobby' && assigned.length !== seats.length) ||
       seats.length > 6 ||
       !seats.some((p) => p?.id === room.me) ||
       !seats.every(
-        (p) => p && Number.isInteger(p.role) && p.role >= 0 && p.role < 6 && typeof p.name === 'string',
+        (p) =>
+          p &&
+          typeof p.name === 'string' &&
+          (p.role === null || (Number.isInteger(p.role) && p.role >= 0 && p.role < 6)),
       ) ||
-      new Set(seats.map((p) => p.role)).size !== seats.length
+      new Set(assigned.map((p) => p.role)).size !== assigned.length
     )
       return
   }

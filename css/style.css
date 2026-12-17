@@ -2023,3 +2023,15 @@ dialog button:disabled {
     top: 66px;
   }
 }
+#joinForm button {
+  flex-shrink: 0;
+}
+@media (max-width: 470px) {
+  #joinForm {
+    flex-direction: column;
+    gap: 0;
+  }
+  #joinForm button {
+    width: 100%;
+  }
+}
