@@ -104,9 +104,10 @@
       <header><div><small>Звёздная, 22   /   По сети</small><h2 id="lobbyTitle">Кооператив</h2></div><form method="dialog"><button aria-label="Выйти из комнаты">×</button></form></header>
       <section id="connect">
         <label>Как тебя зовут?<input id="nickname" maxlength="16" placeholder="Никнейм" autocomplete="nickname" /></label>
+        <label><input id="prefer443" type="checkbox" checked style="width:auto;margin-right:8px" />Сначала пробовать порт 443 для мобильных сетей</label>
         <button class="red" id="createRoom">Создать комнату (Хост)</button>
         <form id="joinForm"><input id="inviteCode" aria-label="Код комнаты" placeholder="Код из 5 знаков" maxlength="5" autocapitalize="characters" required /><button>Присоединиться по коду</button></form>
-        <p>До шести друзей. Подключение напрямую через PeerJS. Отправляй код только знакомым.</p>
+        <p>До шести друзей. Брокер MQTT публичный. Посторонние могут читать чат и данные игры. Не указывай личные данные.</p>
       </section>
       <section id="seats" hidden>
         <button id="copyLink">Скопировать ссылку-приглашение</button>

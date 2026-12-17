@@ -3,53 +3,54 @@ import { EventEmitter } from 'node:events'
 import assert from 'node:assert/strict'
 import { setTimeout as wait } from 'node:timers/promises'
 
-// Deterministic substitute for signaling. Connections keep PeerJS's ordered
-// JSON packet boundary, and every import has its own room and lifecycle.
-const peers = new Map()
-class Peer extends EventEmitter {
-  constructor(id = crypto.randomUUID()) {
-    super()
-    this.id = id
-    peers.set(id, this)
-    queueMicrotask(() => this.emit('open', id))
+// In-memory topic broker for deterministic delivery, duplicate and will tests.
+function broker(t, failures = 0) {
+  const sockets = [],
+    messages = []
+  globalThis.window = {
+    mqtt: {
+      connect(url, options) {
+        const c = new EventEmitter()
+        const fail = sockets.length < failures
+        sockets.push(c)
+        Object.assign(c, {
+          url,
+          options,
+          connected: !fail,
+          subscribe(paths, opts, done) {
+            c.paths = paths
+            queueMicrotask(() => done(null, []))
+          },
+          publish(path, text, opts) {
+            messages.push({ path, opts, data: JSON.parse(text).data })
+            for (const dst of sockets)
+              if (
+                dst.connected &&
+                dst.url === url &&
+                dst.paths?.some((p) => p === path || (p.endsWith('+') && path.startsWith(p.slice(0, -1))))
+              )
+                queueMicrotask(() => dst.emit('message', path, Buffer.from(text), opts))
+          },
+          end() {
+            c.connected = false
+            c.emit('close')
+          },
+          crash() {
+            const w = options.will
+            c.end()
+            c.publish(w.topic, w.payload, w)
+          },
+        })
+        queueMicrotask(() => c.emit(fail ? 'error' : 'connect'))
+        return c
+      },
+    },
   }
-  connect(id) {
-    const link = (owner, other) => {
-      const c = new EventEmitter()
-      Object.assign(c, { peer: other.id, open: true, dataChannel: { bufferedAmount: 0 } })
-      c.send = (data) => {
-        const wire = JSON.stringify(data)
-        queueMicrotask(() => c.opposite.emit('data', JSON.parse(wire)))
-      }
-      c.close = () => {
-        if (!c.open) return
-        c.open = c.opposite.open = false
-        c.emit('close')
-        c.opposite.emit('close')
-      }
-      owner.channels ??= []
-      owner.channels.push(c)
-      return c
-    }
-    const host = peers.get(id)
-    const client = link(this, host),
-      server = link(host, this)
-    client.opposite = server
-    server.opposite = client
-    queueMicrotask(() => {
-      host.emit('connection', server)
-      server.emit('open')
-      client.emit('open')
-    })
-    return client
-  }
-  destroy() {
-    for (const c of this.channels || []) c.close()
-    peers.delete(this.id)
-  }
+  t.after(() => delete globalThis.window)
+  return { sockets, messages }
 }
 test('six seats, exclusive roles, ready barrier, chat, snapshots and disconnect', async (t) => {
-  globalThis.window = { Peer }
+  const { sockets, messages: packets } = broker(t)
   const all = [],
     errors = [],
     messages = [],
@@ -68,7 +69,11 @@ test('six seats, exclusive roles, ready barrier, chat, snapshots and disconnect'
       start() {},
       speed() {},
       pose: () => ({ x: i }),
-      snapshot: () => ({ campaign: { day: 17 }, cars: [], world: {} }),
+      snapshot: () => ({
+        campaign: { day: 17, members: Array(6).fill({}) },
+        cars: Array(4).fill({}),
+        world: { entry: '', flats: {}, fridge: [], hiddenGoods: [] },
+      }),
       validPose: () => true,
       receive: (state) => {
         world[i] = state.campaign.day
@@ -76,7 +81,7 @@ test('six seats, exclusive roles, ready barrier, chat, snapshots and disconnect'
       chat: (p, text) => messages.push([p.role, text]),
       flush: () => c.sendHost({ type: 'move', pose: { x: i }, seq: 0 }),
     })
-    await wait(0)
+    await wait(i === 0 ? 720 : 0)
   }
   const [host, friend] = all
   assert.match(host.room.code, /^[A-Z0-9]{5}$/)
@@ -116,7 +121,43 @@ test('six seats, exclusive roles, ready barrier, chat, snapshots and disconnect'
   await wait(140)
   assert.equal(host.room.poses.size, 6)
   assert.deepEqual(world.slice(1), Array(5).fill(17))
+  assert.ok(packets.some((p) => p.path.endsWith('/state') && p.opts.qos === 0))
   friend.leave()
+  await wait(0)
   assert.equal(host.room.players.length, 5)
   assert.equal(host.votes(), 0)
+})
+
+test('fallback from 443 to EMQX and HiveMQ, routing by code, Last Will and reconnect', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { sockets } = broker(t, 2)
+  const host = await import('../js/coop.js?fallback'),
+    guest = await import('../js/coop.js?guest')
+  t.after(() => {
+    host.leave()
+    guest.leave()
+  })
+  const handlers = { paint() {}, error: assert.fail }
+  await host.connect('', 'host', handlers)
+  await wait(0)
+  t.mock.timers.tick(651)
+  assert.equal(new URL(sockets[0].url).host, 'public.cloud.shiftr.io')
+  assert.equal(new URL(sockets[1].url).port, '8084')
+  assert.equal(new URL(sockets[2].url).hostname, 'broker.hivemq.com')
+  await guest.connect(host.room.code, 'guest', handlers)
+  await wait(0)
+  assert.equal(sockets[3].url, sockets[2].url)
+  assert.equal(host.room.players.length, 2)
+  sockets[3].crash()
+  await wait(0)
+  t.mock.timers.tick(800)
+  await wait(0)
+  t.mock.timers.tick(12001)
+  assert.equal(sockets[4].options.clientId, sockets[3].options.clientId)
+  assert.equal(host.room.players.length, 2)
+  sockets[4].crash()
+  guest.leave()
+  await wait(0)
+  t.mock.timers.tick(12001)
+  assert.equal(host.room.players.length, 1)
 })

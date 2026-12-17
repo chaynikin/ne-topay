@@ -39,14 +39,15 @@ function paint() {
   $('fillBots').checked = room.bots
   $('netPace').disabled = $('fillBots').disabled = !room.host
   const waitingForRole = room.players.filter((p) => p.role === null)
-  if (waitingForRole.length) return status('Выбирают героя · ' + waitingForRole.map((p) => p.name).join(', '))
-  status(
-    room.players.filter((p) => p.ready).length +
+  const summary = 'Комната найдена! Игроков: ' + room.players.length + '/6 · ' + room.broker
+  const hint = waitingForRole.length
+    ? 'Выбирают героя · ' + waitingForRole.map((p) => p.name).join(', ')
+    : 'Готовы ' +
+      room.players.filter((p) => p.ready).length +
       ' из ' +
       room.players.length +
-      ' готовы · ' +
-      'Нажми свою карточку, чтобы освободить героя',
-  )
+      '. Нажми свою карточку, чтобы освободить героя.'
+  status(summary + ' · ' + hint)
 }
 function waiting(value) {
   for (const b of $('connect').querySelectorAll('input,button')) b.disabled = value
@@ -76,27 +77,32 @@ export function bindRoom(launch, finish) {
     write('zvezda.name', name)
     status('Подключение…')
     waiting(true)
-    connect(code, name, {
-      ...sync,
-      status,
-      paint,
-      start() {
-        dialog.close()
-        launch()
-        sync.reset()
+    connect(
+      code,
+      name,
+      {
+        ...sync,
+        status,
+        paint,
+        start() {
+          dialog.close()
+          launch()
+          sync.reset()
+        },
+        error(reason, live) {
+          if (live) {
+            $('compose').close()
+            g.selected = team.map((_, i) => i)
+            g.fast = false
+            say(reason + '. Продолжаешь с ботами.', 7000)
+          } else {
+            reset()
+            status(reason)
+          }
+        },
       },
-      error(reason, live) {
-        if (live) {
-          $('compose').close()
-          g.selected = team.map((_, i) => i)
-          g.fast = false
-          say(reason + '. Продолжаешь с ботами.', 7000)
-        } else {
-          reset()
-          status(reason)
-        }
-      },
-    })
+      $('prefer443').checked,
+    )
   }
   $('createRoom').onclick = () => enter('')
   $('joinForm').onsubmit = (e) => {
