@@ -132,7 +132,7 @@ function box(x, y, w, h, r, color) {
   c.fill()
 }
 function text(str, x, y, size, color = white, weight = 500, align = 'left', width = 360) {
-  c.font = weight + ' ' + size + 'px Arial,sans-serif'
+  c.font = weight + ' ' + size + 'px Tsap-Tsarap, sans-serif'
   c.textAlign = align
   c.textBaseline = 'middle'
   c.fillStyle = color
@@ -433,7 +433,7 @@ function messenger() {
     const me = name === 'Вы',
       x = me ? 57 : 14
     const lines = ['']
-    c.font = '17px Arial'
+    c.font = '17px Tsap-Tsarap, sans-serif'
     for (const word of msg.match(/\S{1,22}/gu) || []) {
       if (c.measureText(lines.at(-1) + ' ' + word).width > 284) lines.push(word)
       else lines[lines.length - 1] = (lines.at(-1) + ' ' + word).trim()

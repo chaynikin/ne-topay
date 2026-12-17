@@ -21,6 +21,8 @@ export const playerState = {
   calm: 0,
   hoist: false,
   peephole: false,
+  thermalUntil: 0,
+  stealthUntil: -20,
   reach: 0,
   upstairs: false,
   prevPitch: 0,

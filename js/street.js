@@ -93,7 +93,7 @@ export function streetView(scene, apartment) {
   c.fillStyle = '#153865'
   c.fillRect(0, 0, 768, 80)
   c.fillStyle = '#fffded'
-  c.font = 'bold 54px sans-serif'
+  c.font = 'bold 54px Tsap-Tsarap, sans-serif'
   c.textAlign = 'center'
   c.fillText('А   ЗВЁЗДНАЯ     16   63   186', 384, 59, 733)
   const signMap = new T.CanvasTexture(board)
@@ -206,7 +206,7 @@ function vehicle(route, index) {
     ctx.fillRect(0, 0, 128, 64)
     ctx.fillStyle = '#ffcb53'
     ctx.textAlign = 'center'
-    ctx.font = 'bold 59px sans-serif'
+    ctx.font = 'bold 59px Tsap-Tsarap, sans-serif'
     ctx.fillText(String(route), 64, 53)
     const map = new T.CanvasTexture(c)
     map.colorSpace = T.SRGBColorSpace

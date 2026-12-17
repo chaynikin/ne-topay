@@ -144,7 +144,9 @@ function refreshKeys() {
     $(button).querySelector('kbd').textContent = text
     $(button).title = binds[id][0] + ' · ' + text
   }
-  $('help').textContent = 'J — дневник. Q — команда. T — ускорение. Слоты — 1–5. Карта — M. Пауза — Esc.'
+  $('help').textContent = mobile
+    ? 'Нажми «Команда» для дел рядом. Карта доступна на улице. Шестерёнка открывает настройки.'
+    : 'J — дневник. Q — команда. G — способность. T — ускорение. Слоты — 1–5. Карта — M. Пауза — Esc.'
 }
 
 function reflectMute(id) {
@@ -281,7 +283,7 @@ function paintPlan(c, full) {
     if (Math.abs(u) > W / 2 || Math.abs(v) > H / 2) continue
     const major = ['22', '20к2', 'Школа №362', 'Пятёрочка'].includes(name)
     const size = full ? (major ? 19 : 16) : major ? 11 : 9
-    c.font = '700 ' + size + 'px poster, Arial'
+    c.font = '700 ' + size + 'px Tsap-Tsarap, sans-serif'
     const lines = (name === '16Б' && full ? '16Б · Технолог' : name).split('\n')
     lines.forEach((text, i) => {
       const y = v + (i - (lines.length - 1) / 2) * size
@@ -336,7 +338,7 @@ function paintPlan(c, full) {
   c.lineTo(3, -5)
   c.fill()
   c.fillStyle = 'white'
-  c.font = 'bold 10px Arial'
+  c.font = 'bold 10px Tsap-Tsarap, sans-serif'
   c.fillText('С', 0, 2)
   c.restore()
   c.save()
@@ -391,6 +393,7 @@ function panel(lift = false) {
     .setAttribute('aria-labelledby', lift ? 'liftTitle' : 'prefsTitle')
   for (const id of ['home', 'hud', 'kit']) $(id).inert = true
   if (!lift) {
+    refreshKeys()
     cancelBinding()
     $('tab' + menu.activeTab).focus({ preventScroll: true })
   } else $('resume').focus()
@@ -599,13 +602,13 @@ function drawSheet() {
 function drawTitle() {
   // Decorating the logo must not change procedural world generation.
   const rand = Math.random
-  const font = document.fonts?.load('700 300px poster', 'НЕ')
+  const font = document.fonts?.load('700 300px Tsap-Tsarap, sans-serif', 'НЕ')
   Promise.resolve(font)
     .catch(() => {})
     .then(() => {
       let c = $('logo').getContext('2d')
       if (!c) return
-      c.font = '700 300px poster'
+      c.font = '700 300px Tsap-Tsarap, sans-serif'
       c.scale(1585 / c.measureText('НЕ ТОПАЙ!').width, 1.14)
       c.fillStyle = '#f2ebd9'
       c.fillText('НЕ ТОПАЙ', -5, 285)
@@ -737,6 +740,7 @@ function createPreferences() {
       if (id === 'crouch' || id === 'mode') resetDuck()
       reflectRange(id)
       settings()
+      if (id === 'mode') refreshKeys()
       savePreferences()
     }
 
@@ -950,6 +954,8 @@ function inventory() {
 
   $('bagKey').onclick = () => showSheet('pack')
 
+  $('putAway').onclick = closeSheet
+  $('mapKey').onclick = toggleMap
   $('phoneKey').onclick = () => selectSlot(1)
 
   $('quickSlots').onclick = (ev) => {

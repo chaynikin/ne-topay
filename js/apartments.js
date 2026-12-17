@@ -381,7 +381,7 @@ function finishes(old) {
                 c.lineTo(-26, 12)
                 c.closePath()
                 c.stroke()
-                c.font = 'italic 900 23px Arial'
+                c.font = 'italic 900 23px Tsap-Tsarap, sans-serif'
                 c.fillStyle = '#333846a0'
                 c.textAlign = 'center'
                 c.fillText(['БУМ!', 'БАЦ!', '?!', 'УХ!'][(i + j) % 4], 0, 6)
@@ -3122,7 +3122,7 @@ function makeFlat(num) {
         c.fill()
       }
       c.fillStyle = '#fff'
-      c.font = 'bold 34px Arial'
+      c.font = 'bold 34px Tsap-Tsarap, sans-serif'
       c.fillText('ИГРОВОЙ РЕЖИМ', 98, 260)
     }).map
     rounded(11.12, 0.85, 5.96, 0.406, 0.167, 0.632, ink)
@@ -3565,7 +3565,7 @@ function makeFlat(num) {
       '#e0c89e',
       (c) => {
         c.fillStyle = '#3d3931'
-        c.font = 'bold 88px Georgia'
+        c.font = 'bold 88px Tsap-Tsarap, sans-serif'
         c.fillText('Правда', 26, 82)
         for (let i = 0; i < 4; i++)
           for (let j = 0; j < 51; j++) c.fillRect(16 + i * 122, 103 + j * 8, 86 + 24 * rnd(), 4)

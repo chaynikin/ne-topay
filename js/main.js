@@ -1,3 +1,4 @@
+import { textile } from './characters.js'
 import { room } from './coop.js'
 import { bindCampaign, frameGame } from './gameplay.js'
 import { game, night, outage } from './campaign.js'
@@ -142,7 +143,19 @@ function tuneInterior(elapsed) {
   }
 }
 
+function layout() {
+  const coarse = matchMedia('(pointer: coarse)').matches
+  const portrait = innerWidth / innerHeight < 1
+  const handheld = coarse || (auto && (portrait || innerHeight <= 820 || innerWidth <= 1024))
+  mobile = prefs.mode === 'show' || (prefs.mode === 'auto' && handheld)
+  const root = document.documentElement
+  root.classList.toggle('touch', mobile)
+  root.classList.toggle('compact', mobile || innerWidth < 760 || innerHeight < 510)
+  $('touch').hidden = !mobile
+}
+
 function resize() {
+  layout()
   let w = Math.max(1, innerWidth),
     h = Math.max(1, innerHeight),
     d = Math.min(devicePixelRatio || 1, presets[tier].pixelRatio)
@@ -161,10 +174,11 @@ function resize() {
 
 function settings() {
   const next = quality.selectedIndex
-  mobile = $('mode').value === 'show' || ($('mode').value === 'auto' && auto)
+  layout()
   const rebuild = tier !== next || high !== prefs.bloom || r.shadowMap.enabled !== prefs.shadows
   if (rebuild) {
     tier = next
+    textile(presets[tier].texture)
     high = prefs.bloom
     r.shadowMap.enabled = prefs.shadows
     scene.fog = tier ? new T.FogExp2(0x101e34, 0.031) : new T.Fog(0x101e34, 10, 64)
@@ -187,7 +201,6 @@ function settings() {
     resize()
   }
   r.toneMappingExposure = 1.12 * prefs.brightness
-  $('touch').hidden = !mobile
   controls.pointerSpeed = prefs.sense
   controls.invertY = prefs.invert
   $('touch').style.setProperty('--alpha', prefs.opacity / 100)
@@ -898,6 +911,10 @@ async function startGame() {
     requestDraw()
   })
   try {
+    if (document.fonts) {
+      await document.fonts.load('16px Tsap-Tsarap', 'Дневник').catch(() => {})
+      await document.fonts.ready
+    }
     drawTitle()
     createPreferences()
     initGraphics()

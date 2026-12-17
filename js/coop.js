@@ -2,6 +2,8 @@
 // assigns characters, applies player edits and advances shared time.
 export const room = { host: false, live: false, players: [], bots: true, pace: 1, poses: new Map() }
 export const mine = () => room.players.find((p) => p.id === room.me)
+// A network player keeps the role negotiated in the lobby throughout a run.
+export const canControl = (role) => !room.live || mine()?.role === role
 export const occupied = (i) => room.players.some((p) => p.role === i)
 export const participating = (i) => !room.live || room.bots || occupied(i)
 export const votes = () => room.players.filter((p) => p.vote).length

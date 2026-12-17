@@ -1,10 +1,12 @@
-import { room, mine, occupied, participating, vote, votes } from './coop.js'
+import { drawPortraits } from './actors.js'
+import { room, mine, canControl, occupied, participating, vote, votes } from './coop.js'
 import { bindRoom } from './lobby.js'
 import { syncSpeed, failedTask } from './sync.js'
 import { notes, bindBook } from './handbook.js'
 import {
   game as g,
   team,
+  displayTeam,
   level,
   combo,
   night,
@@ -24,7 +26,7 @@ import {
 } from './campaign.js'
 import { playerState as p, session as s, interior as h } from './state.js'
 import { $, clamp, prefs } from './config.js'
-import { play, controls, sound, buzz, clock } from './main.js'
+import { play, controls, sound, buzz, clock, mobile } from './main.js'
 import { clear } from './player.js'
 import { transition } from './apartments.js'
 import { requestFloor, riding, mapBuildings, stadiumPoint } from './world.js'
@@ -58,6 +60,7 @@ const dark = () => outage() || (home() && h.flatWorld.studio.lights.every((l) =>
 const crew = () => g.members[g.id]
 const raise = (n) => (g.vibe = clamp(g.vibe + n, 0, 100))
 function info(t) {
+  if (mobile) t = t.replaceAll('Q', '«Команда»')
   g.log.unshift('Д' + g.day + ' · ' + timeLabel() + '  ' + t)
   g.log.length = Math.min(g.log.length, 32)
   messages.push(['Домовой чат', t, 2])
@@ -88,7 +91,7 @@ function paid(n) {
   info('Получено ' + n + ' ₽')
 }
 function switchTo(i) {
-  if (!g.selected.includes(i) || (room.live && i !== mine().role)) return
+  if (!g.selected.includes(i) || !canControl(i)) return
   g.id = i
   p.character = team[i][0]
   if (i !== 0) spendSlot(bag, 'key152')
@@ -158,7 +161,8 @@ function launch(saved) {
   play()
   transition(152)
   if (saved) h.locked152 = saved.locked
-  if (!saved) info('100 дней без жалоб. Q · дела рядом, J · дневник выживания. Не забывай есть!')
+  if (!saved && mobile) info('Нажми «Команда» для дел рядом. Открой дневник значком книги.')
+  else if (!saved) info('100 дней без жалоб. Q · дела рядом, J · дневник выживания. Не забывай есть!')
   paintHud()
 }
 function finish(reason) {
@@ -203,7 +207,7 @@ function finish(reason) {
       ' · Проверки пройдены ' +
       a.saves +
       '<br>' +
-      team.map(([n], i) => n + ' ' + level(i)).join(' · ') +
+      displayTeam.map(([i, n]) => n + ' ' + level(i)).join(' · ') +
       '</div><p>' +
       g.awards.join('  /  ') +
       '</p>' +
@@ -723,7 +727,9 @@ function panel(tag, title, html, close = true) {
     html +
     '</article>'
 }
+let fullLength = false
 function setup() {
+  const panelScroll = $('campaign').querySelector('.portrait')?.closest('article').scrollTop || 0
   actions = []
   const shared = read('zvezda.coop.checkpoint')
   const saved = read(saveKey),
@@ -740,11 +746,27 @@ function setup() {
   panel(
     'ЗВЁЗДНАЯ 22   /   КВ. 152',
     'Кто в деле?',
-    '<p>Выбери от 1 до 6 героев. Остальные останутся в квартире под управлением игры.</p><div class="squad">' +
-      team
-        .map(([name, perk, risk], i) =>
-          choice('<b>' + name + '</b><span>' + perk + '</span><em>' + risk + '</em>', selection.has(i), () =>
-            selection.has(i) ? selection.size > 1 && selection.delete(i) : selection.add(i),
+    button(
+      fullLength ? 'Портреты' : 'В полный рост',
+      () => {
+        fullLength = !fullLength
+        setup()
+      },
+      'previewSize',
+    ) +
+      '<p>Выбери от 1 до 6 героев. Остальные останутся в квартире под управлением игры.</p><div class="squad">' +
+      displayTeam
+        .map(([i, name, perk, risk]) =>
+          choice(
+            '<canvas class="portrait" width="300" height="340" aria-hidden="true"></canvas><b>' +
+              name +
+              '</b><span>' +
+              perk +
+              '</span><em>' +
+              risk +
+              '</em>',
+            selection.has(i),
+            () => (selection.has(i) ? selection.size > 1 && selection.delete(i) : selection.add(i)),
           ),
         )
         .join('') +
@@ -770,6 +792,8 @@ function setup() {
         : '') +
       '</footer>',
   )
+  drawPortraits($('campaign').querySelectorAll('.portrait'), fullLength)
+  $('campaign').querySelector('article').scrollTop = panelScroll
 }
 const chat = [
   'Даня|Родители уехали. Сотню дней квартира наша. Только не топайте.',
@@ -805,6 +829,9 @@ function story(n = 2) {
 function paintHud() {
   const m = crew(),
     e = g.event
+  $('switchHero').hidden = room.live || g.selected.length < 2
+  $('switchHero').disabled = g.event?.type === 'neighbor'
+  $('skill').title = team[g.id][1]
   $('summary').textContent =
     'Д' + g.day + '  ' + timeLabel() + '   ·   ' + p.character + ' ' + level() + '   ·   ' + h.balance + ' ₽'
   $('meters').innerHTML = ['Шум', 'Вайб', 'Еда', 'Тильт', 'Хлам']
@@ -852,7 +879,7 @@ function paintHud() {
                       : 'спальня №145')
               : ''
   $('alarm').hidden = !notice
-  $('alarm').textContent = notice
+  $('alarm').textContent = mobile ? notice.replaceAll('Q', '«Команда»') : notice
 }
 let taskWin, taskLose
 function startTask(title, count, win, lose, width = 0.13) {
@@ -863,7 +890,7 @@ function startTask(title, count, win, lose, width = 0.13) {
   taskWin = win
   taskLose = lose
   panel(
-    'ТОЧНОСТЬ   /   ПРОБЕЛ',
+    mobile ? 'ТОЧНОСТЬ   /   КАСАНИЕ' : 'ТОЧНОСТЬ   /   ПРОБЕЛ',
     title,
     '<p>Нажми в зелёной зоне. Попаданий подряд — ' +
       count +
@@ -925,7 +952,7 @@ function cards() {
   panel(
     'ДУРАК   /   ♠ КОЗЫРЬ',
     'Отбей ' + n + ' ♥',
-    '<p>Старшая карта той же масти или козырь?</p><div class="row3">' +
+    '<p>Старшая карта той же масти или козырь?</p><div class="row3 cards">' +
       [[n - 1, '♥'], [n + 1, '♦'], Math.random() < 0.5 ? [n + 1, '♥'] : [7, '♠']]
         .sort(() => Math.random() - 0.5)
         .map(([v, k]) =>
@@ -944,6 +971,78 @@ function cards() {
         .join('') +
       '</div>',
   )
+}
+
+const canKick = () => g.id === 1 && (stairs() || (home() && p.z > 8)) && !g.ballTime
+const entrance = () => home() && p.z > 8.5 && p.x > 3.3 && p.x < 12
+function kick() {
+  g.ballTime = 3
+  g.decoy = combo(1, 2) ? 60 : 28
+  g.patrol = 0
+  if (combo(1, 2) && g.wall) g.wall += 8
+  if (g.event?.type === 'hold') resolved()
+  xp()
+  sound(145, 0.4)
+  info('Бабушка пошла за мячом')
+}
+function barricade() {
+  g.build = 1
+  info('Собираю подушки…')
+}
+function playMatch() {
+  startTask(
+    'Попади в ритм',
+    3,
+    () => {
+      raise((g.id === 4 ? 24 : 12) * (combo(3, 4) && g.seconds < 90 ? 2 : 1))
+      favourite(4)
+      xp()
+      addNoise(13)
+      info('Победа команды!')
+    },
+    () => {
+      crew().tilt = Math.min(100, crew().tilt + 12)
+      addNoise(g.id === 4 && level() < 5 ? 37 : 9)
+    },
+  )
+}
+
+// Keep boosts local to the player. Permanent shop upgrades still take precedence.
+function skill() {
+  if (!g.active || s.paused || h.crossing || g.ending || !canControl(g.id)) return
+  switch (g.id) {
+    case 0:
+      if (['neighbor', 'inspector'].includes(g.event?.type)) return answer()
+      return showSheet('phone')
+    case 1:
+      if (canKick()) return kick()
+      return say(g.ballTime ? 'Дождись мяча' : 'Подойди к входу №152 или выйди на лестницу')
+    case 2:
+      if (!entrance()) return say('Подойди к входной двери в квартире №152')
+      if (g.wall || g.build) return say('Баррикада уже стоит или строится')
+      return barricade()
+    case 3:
+      p.thermalUntil = clock + 6
+      return say('Тепловой след · 6 с')
+    case 4:
+      if (outage() || g.broken) return say('Нужно восстановить питание')
+      if (home() && (living() || p.x > 12)) return playMatch()
+      return say('Подойди к приставке или ПК в №152')
+    case 5:
+      if (home() && p.z < 0 && order?.rope && !order.time) return hoist()
+      if (p.stealthUntil > clock) return say('Тихий шаг уже действует')
+      if (p.stealthUntil + 20 > clock) return say('Тихий шаг восстанавливается')
+      p.stealthUntil = clock + 10
+      return say('Тихий шаг · 10 с. Заказ поднимай с балкона.')
+  }
+}
+function cycleHero() {
+  if (s.paused || h.crossing || g.ending || room.live || g.event?.type === 'neighbor') return
+  const next = g.selected[(g.selected.indexOf(g.id) + 1) % g.selected.length]
+  if (next === g.escort) delete g.escort
+  switchTo(next)
+  paintHud()
+  say(p.character + ' · ' + team[next][1])
 }
 function commands(tab = 0) {
   if (!g.active || g.ending || h.crossing || playingTask) return
@@ -1038,7 +1137,7 @@ function commands(tab = 0) {
           spendSlot(bag, 'box')
           xp()
         })
-      if (p.z > 8.5 && p.x > 3.3 && p.x < 12) {
+      if (entrance()) {
         add('Шкаф-купе · спрятать обувь, еду и звук', () => {
           g.wardrobe = true
           quietMusic()
@@ -1046,11 +1145,7 @@ function commands(tab = 0) {
           for (const id of ['box', 'pizza', 'speaker']) if (spendSlot(bag, id)) hiddenGoods.push(id)
           info('Прихожая в порядке')
         })
-        if (g.id === 2 && !g.wall && !g.build)
-          add('Баррикада · 1 с', () => {
-            g.build = 1
-            info('Собираю подушки…')
-          })
+        if (g.id === 2 && !g.wall && !g.build) add('Баррикада · 1 с', barricade)
         if (order && !order.time && !order.rope) add('Забрать у двери', () => showSheet('collect'))
       }
       if (p.z < 0) {
@@ -1082,24 +1177,7 @@ function commands(tab = 0) {
             if (g.id !== 2 || level() < 3) addNoise(38)
             xp()
           })
-        else if (!outage())
-          add(living() ? 'Матч на приставке' : 'Матч на ПК', () =>
-            startTask(
-              'Попади в ритм',
-              3,
-              () => {
-                raise((g.id === 4 ? 24 : 12) * (combo(3, 4) && g.seconds < 90 ? 2 : 1))
-                favourite(4)
-                xp()
-                addNoise(13)
-                info('Победа команды!')
-              },
-              () => {
-                crew().tilt = Math.min(100, crew().tilt + 12)
-                addNoise(g.id === 4 && level() < 5 ? 37 : 9)
-              },
-            ),
-          )
+        else if (!outage()) add(living() ? 'Матч на приставке' : 'Матч на ПК', playMatch)
         if (g.id === 4 && level() >= 3 && !g.wifi)
           add('Подключить соседский Wi-Fi', () => {
             g.wifi = true
@@ -1140,17 +1218,8 @@ function commands(tab = 0) {
           } else info('Нужно 120 ₽')
         })
     }
-    if (g.id === 1 && (stairs() || (home() && p.z > 8)) && !g.ballTime) {
-      add('Ударить мячом в коридор', () => {
-        g.ballTime = 3
-        g.decoy = combo(1, 2) ? 60 : 28
-        g.patrol = 0
-        if (combo(1, 2) && g.wall) g.wall += 8
-        if (g.event?.type === 'hold') resolved()
-        xp()
-        sound(145, 0.4)
-        info('Бабушка пошла за мячом')
-      })
+    if (canKick()) {
+      add('Ударить мячом в коридор', kick)
       if (level() >= 3 && stairs())
         add('Точный удар по кнопке лифта', () => {
           requestFloor(p.landing === 1 ? 6 : 1, false)
@@ -1288,7 +1357,7 @@ function commands(tab = 0) {
         for (const m of g.members) m.tilt = Math.max(0, m.tilt - 16)
       })
   } else if (tab === 1) {
-    team.forEach(([name, perk, risk, upgrade], i) => {
+    displayTeam.forEach(([i, name, perk, risk, upgrade]) => {
       const m = g.members[i]
       const label =
         '<b>' +
@@ -1328,7 +1397,10 @@ function commands(tab = 0) {
     })
   } else {
     opts.push(
-      '<p>Q — действия по месту · Клавиша T — время ×4. Ускорение требует сытости ≥45 у всех, вайба >60 и шума ≤2. Пробел — прыжок. Двое тихих суток или зефир у №145 снимают звёзды.</p><p>Поиск раз в сутки. Диван / шкафы — монеты и лом. Стол — карты. Гостиная — приставка. У входа — шкаф и баррикада. 3 этаж — тётя Люба. Ночью вынеси мешки к лавке у третьего подъезда. За домом 20к2 принимают банки. Борик берёт заказы в Пятёрочке днём. В 22:00 остаются шаверма и аптека.</p><p>Секреты: Барсик, разведка №145, салют на балконе в день 100. Листы 1988 года на этажах 2, 5 и 8. Для Часа Х выключи свет заранее.</p><p>' +
+      (mobile
+        ? '<p>«Команда» — дела рядом. Нажми ×4 для ускорения. '
+        : '<p>Q — дела рядом. G — способность. T — время ×4. Пробел — прыжок. ') +
+        'Ускорение требует сытости ≥45 у всех, вайба >60 и шума ≤2. Двое тихих суток или зефир у №145 снимают звёзды.</p><p>Поиск раз в сутки. Диван / шкафы — монеты и лом. Стол — карты. Гостиная — приставка. У входа — шкаф и баррикада. 3 этаж — тётя Люба. Ночью вынеси мешки к лавке у третьего подъезда. За домом 20к2 принимают банки. Борик берёт заказы в Пятёрочке днём. В 22:00 остаются шаверма и аптека.</p><p>Секреты: Барсик, разведка №145, салют на балконе в день 100. Листы 1988 года на этажах 2, 5 и 8. Для Часа Х выключи свет заранее.</p><p>' +
         g.diary.map((f) => notes[f]).join(' ') +
         '</p><p>' +
         g.awards.join(' · ') +
@@ -1383,9 +1455,12 @@ export function bindCampaign() {
   $('start').onclick = setup
   $('prologue').onclick = () => story()
   $('campaign').onclick = (ev) => {
+    if (playingTask && ev.target.closest('#pulse')) return hit()
     const b = ev.target.closest('[data-do]')
     if (b) actions[+b.dataset.do]?.()
   }
+  $('skill').onclick = skill
+  $('switchHero').onclick = cycleHero
   $('squadKey').onclick = () => commands()
   $('speedup').onclick = () => {
     if (fastOK()) {
@@ -1416,11 +1491,15 @@ export function bindCampaign() {
         s.paused ||
         ev.repeat ||
         h.crossing ||
-        !['KeyQ', 'KeyT', 'Space'].includes(ev.code) ||
+        !['KeyQ', 'KeyT', 'KeyG', 'Space'].includes(ev.code) ||
         Object.values(prefs).includes(ev.code)
       )
         return
-      if (ev.code === 'KeyQ') commands()
+      if (ev.code === 'KeyG') skill()
+      if (ev.code === 'KeyQ') {
+        if (h.resting) $('leaveMode').click()
+        else commands()
+      }
       if (ev.code === 'KeyT') $('speedup').click()
       if (ev.code === 'Space') {
         $('jump').click()

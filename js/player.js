@@ -1,3 +1,4 @@
+import { cuffs } from './characters.js'
 import { game, team, level, addNoise } from './campaign.js'
 import { spawnPoint, $, PI, V, clamp, binds, prefs, keyName } from './config.js'
 import { menu, session, playerState, drawing, interior } from './state.js'
@@ -489,10 +490,10 @@ function interact() {
               }
             }
           }
-          if (chosen) {
+          if (chosen && !mobile) {
             title = 'Этаж ' + chosen
             session.action = () => requestFloor(chosen, true)
-          } else if (dir.z > 0.23) {
+          } else if (mobile || dir.z > 0.23) {
             title = 'Выбрать этаж'
             session.action = () => panel(true)
           }
@@ -590,11 +591,14 @@ function updatePlayer(dt) {
       if (
         Math.floor(phase / PI) !== Math.floor(old / PI) &&
         !crouch &&
-        !(game.id === 5 && (!sprint || level() >= 4))
+        !(game.id === 5 && (!sprint || level() >= 4 || playerState.stealthUntil > clock))
       ) {
         addNoise((sprint ? 8 : 1.25) * (playerState.hush > clock ? 0.45 : 1))
       }
-      if (Math.floor(phase / PI) !== Math.floor(old / PI) && !(game.id === 5 && (crouch || level() >= 4)))
+      if (
+        Math.floor(phase / PI) !== Math.floor(old / PI) &&
+        !(game.id === 5 && (crouch || level() >= 4 || playerState.stealthUntil > clock))
+      )
         tone(
           'steps',
           128,
@@ -640,6 +644,15 @@ function updatePlayer(dt) {
   }
   if (game.shake && interior.flatWorld?.num === 152)
     cam.position.y += 0.028 * game.shake * Math.sin(clock * 59)
+  if (mobile) {
+    const rest = interior.resting
+    const exit = $('leaveMode')
+    exit.hidden = rest ? rest.goal === 0 : !game.hidden
+    $('actions').classList.toggle('resting', !!rest)
+    const label = rest && !rest.closet ? 'ВСТАТЬ' : 'ВЫЙТИ'
+    if (exit.textContent !== label) exit.textContent = label
+    $('mapKey').hidden = !playerState.out || playerState.shop || prefs.map
+  }
   if (interior.resting?.to) restFrame(session.paused ? 0 : dt)
   if (!session.started) cam.rotation.set(-0.018, 0.016, 0)
   cam.fov = session.started ? +$('fov').value + (sprint && speed ? 6 : 0) : innerWidth < innerHeight ? 76 : 68
@@ -755,12 +768,8 @@ function updatePlayer(dt) {
 
 function dressSleeves() {
   wardrobeOwner = playerState.character
-  const [coat, cuff] = { Даня: [0x75452e, 0x38241e], Кирилл: [0x147fc1, 0x15305d] }[wardrobeOwner] || [
-    0x323d49, 0x1e252e,
-  ]
-  cloth.color.set(team[game.id]?.[4] ?? coat)
-  rib.color.set(game.id > 1 ? team[game.id][4] : cuff)
-  if (game.id > 1) rib.color.multiplyScalar(0.36)
+  cloth.color.set(team[game.id ?? 0][4])
+  rib.color.set(cuffs[game.id ?? 0])
 }
 
 function forearm(wrist, s) {
@@ -1044,7 +1053,14 @@ function spawn() {
 function bindControls() {
   $('use').onclick = () => use()
 
-  $('light').onclick = flash
+  $('light').onclick = () => {
+    if (playerState.equipped !== 'flashlight') selectSlot(0)
+    flash()
+  }
+  $('leaveMode').onclick = () => {
+    if (interior.resting) use()
+    else if (game.hidden) game.hidden = 0
+  }
 
   $('run').onclick = () => {
     $('run').classList.toggle('active', (run = !run))
@@ -1108,6 +1124,7 @@ function bindControls() {
       if (!ev.repeat && (code === 'KeyM' || code === 'Escape')) toggleMap()
       return
     }
+    if (sheet === 'phone' && code === 'KeyQ' && !ev.repeat) return closeSheet()
     if (sheet === 'phone' && /^Digit[1-5]$/.test(code)) {
       if (!ev.repeat) selectSlot(+code.slice(-1) - 1)
       return

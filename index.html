@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover" />
     <title>НЕ ТОПАЙ! — 100 дней на Звёздной</title>
-    <link rel="preload" href="./assets/poster.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/Tsap-Tsarap.ttf" as="font" type="font/ttf" crossorigin />
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./css/style.css" />
   </head>
@@ -56,8 +56,13 @@
       <div id="touch" hidden>
         <div id="pad"><i></i></div>
         <div id="actions">
-          <button id="light">Свет</button><button id="use">Действие</button><button id="run">Бег</button
-          ><button id="duck">Присесть</button>
+          <button id="light"><svg viewBox="0 0 24 24"><path d="M7 3h10v5l-2 3v10H9V11L7 8ZM7 7h10M12 13v3" /></svg>Свет</button>
+          <button id="use"><svg viewBox="0 0 24 24"><path d="M9 12V4a2 2 0 0 1 4 0v7l3-1 5 3-2 8H9L3 13q1-3 6 1" /></svg>Действие</button>
+          <button id="run"><svg viewBox="0 0 24 24"><path d="M14 4a2 2 0 1 0 4 0 2 2 0 0 0-4 0ZM5 11l4-4 5 2-4 6 5 2-2 5M10 15l-4 4H2M14 9l3 4h5" /></svg>Бег</button>
+          <button id="duck"><svg viewBox="0 0 24 24"><path d="M13 5a2 2 0 1 0 4 0 2 2 0 0 0-4 0ZM13 9l-6 6 8 1-3 5h5M12 10l5 3h4" /></svg>Присесть</button>
+          <button id="skill"><svg viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-13h-7Z" /></svg>Способность</button>
+          <button id="switchHero"><svg viewBox="0 0 24 24"><path d="M3 8h17l-5-5M21 16H4l5 5" /></svg>Сменить героя</button>
+          <button id="leaveMode" class="red" hidden>ВСТАТЬ</button>
         </div>
       </div>
       <div id="place"></div>
@@ -66,10 +71,11 @@
       </button>
       <div id="aim"></div>
       <div id="hint"></div>
-      <div id="msg"></div>
     </div>
     <div id="kit" hidden>
+      <button id="putAway" class="red">ВЫЙТИ</button>
       <div id="shortcuts">
+        <button id="mapKey" aria-label="Карта" hidden><svg viewBox="0 0 24 24"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17M15 5v17"/></svg></button>
         <button id="bookKey" title="Дневник · J" aria-label="Дневник">
           <svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg><kbd>J</kbd>
         </button>
@@ -90,15 +96,19 @@
       <div id="quickSlots"></div>
     </div>
     <div id="survival" hidden>
-      <button id="squadKey"><b id="summary"></b><span id="meters"></span><span id="stars"></span><strong>Q · Команда</strong></button>
-      <button id="speedup">×4</button><button id="jump">↥</button>
-      <div id="alarm" hidden></div>
+      <button id="squadKey"><b id="summary"></b><span id="meters"></span><span id="stars"></span><strong><span class="pcHint">Q · </span>Команда</strong></button>
+      <button id="speedup">×4</button><button id="jump" aria-label="Прыжок"><svg viewBox="0 0 24 24"><path d="M5 10l7-7 7 7M12 3v15M4 21h16"/></svg></button>
+      <div id="notices" role="status">
+        <div id="alarm" hidden></div>
+        <div id="msg"></div>
+        <aside id="medal" hidden></aside>
+      </div>
     </div>
-    <aside id="medal" hidden></aside>
     <dialog id="handbook" aria-labelledby="diaryTitle">
       <header><div><small id="bookDate"></small><h2 id="diaryTitle">Дневник выживания</h2></div><form method="dialog"><button aria-label="Закрыть">×</button></form></header>
       <input id="findNote" type="search" aria-label="Поиск по справочнику" placeholder="Поиск по всем записям…" />
-      <section><div id="bookTabs"></div><div id="entries"></div></section>
+      <div id="bookTabs" role="group" aria-label="Разделы"></div>
+      <section id="bookPages"><div id="entries"></div></section>
     </dialog>
     <dialog id="network" aria-labelledby="lobbyTitle">
       <header><div><small>Звёздная, 22   /   По сети</small><h2 id="lobbyTitle">Кооператив</h2></div><form method="dialog"><button aria-label="Выйти из комнаты">×</button></form></header>

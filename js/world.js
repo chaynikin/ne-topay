@@ -408,7 +408,7 @@ function label(str, x, y, z, w, h, fg = '#f2e5ca', bg = '', lit = false) {
       c.fillRect(0, 0, W, H)
     }
     c.fillStyle = fg
-    c.font = 'bold ' + H * 0.76 + 'px Arial'
+    c.font = 'bold ' + H * 0.76 + 'px Tsap-Tsarap, sans-serif'
     c.textAlign = 'center'
     c.textBaseline = 'middle'
     c.fillText(str, W / 2, H * 0.54, W * 0.94)
@@ -2048,7 +2048,7 @@ function routeSign(id, x, y, z, w, h, angle) {
     const map = canvas(256, 96, (c, W, H) => {
       c.fillStyle = '#0c0d0e'
       c.fillRect(0, 0, W, H)
-      c.font = '900 96px monospace'
+      c.font = '900 96px Tsap-Tsarap, sans-serif'
       c.textAlign = 'center'
       c.textBaseline = 'middle'
       c.shadowColor = '#ff8400'
@@ -3353,12 +3353,12 @@ async function buildWorld(progress) {
           c.fillStyle = '#dbd9cc'
           c.fillRect(4, 4, w - 8, h - 8)
           c.fillStyle = '#171923'
-          c.font = 'bold 46px Arial'
+          c.font = 'bold 46px Tsap-Tsarap, sans-serif'
           c.fillText(str, 9, 46, 177)
           c.fillRect(193, 4, 2, 50)
-          c.font = 'bold 29px Arial'
+          c.font = 'bold 29px Tsap-Tsarap, sans-serif'
           c.fillText(i % 2 ? '178' : '78', 202, 32)
-          c.font = '13px Arial'
+          c.font = '13px Tsap-Tsarap, sans-serif'
           c.fillText('RUS', 198, 49)
           ;['white', '#15439b', '#af332e'].forEach((col, j) => {
             c.fillStyle = col

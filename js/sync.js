@@ -33,6 +33,7 @@ function pose() {
     dark: outage() || !!h.flatWorld?.studio?.lights.every((l) => !l.on),
     floor: p.floor,
     crouch: p.crouching,
+    jump: !!g.jump,
     run: p.sprinting,
     moving: !!p.speed,
     item: p.equipped,

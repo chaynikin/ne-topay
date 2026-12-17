@@ -1,7 +1,7 @@
-import { game as g, team, level, read, write, timeLabel } from './campaign.js'
+import { game as g, displayTeam, level, read, write, timeLabel } from './campaign.js'
 import { $ } from './config.js'
 import { session } from './state.js'
-import { controls, play } from './main.js'
+import { controls, play, mobile } from './main.js'
 import { clear } from './player.js'
 
 export const notes = {
@@ -22,9 +22,9 @@ const skills = [
   'Каждый уровень даёт ещё 5% скидки, до 20%. Прокачивай убеждение заказами.',
   'С III уровня на лестнице прицелься в кнопку лифта. Удар вызовет кабину и погасит свет.',
   'С III уровня ремонт тихий. С IV баррикада держится 24 секунды вместо 12.',
-  'С III уровня видны следы на других этажах, тайники, проверяющие и Барсик.',
+  'Активируй тепловой след на 6 секунд. С III уровня постоянно видны следы на других этажах, тайники, проверяющие и Барсик.',
   'Играй на приставке. С III уровня подключай соседский Wi-Fi, на V исчезают крики.',
-  'С III уровня для подъёма достаточно двух попаданий. С IV бег бесшумен.',
+  'Тихий шаг даёт 10 секунд бесшумного бега. Повторно доступен через 20 секунд после окончания. С III уровня для подъёма достаточно двух попаданий. С IV бег бесшумен.',
 ]
 const achievements = [
   ['Шеф-повар Звёздной', '12 приёмов пищи'],
@@ -42,7 +42,9 @@ function pages() {
       [
         [
           'С чего начать',
-          'Q открывает дела рядом с тобой, команду и журнал. Осматривайся мышью или пальцем. E или «Действие» открывает двери и шкафы. Tab — рюкзак, M — карта. В слотах 1 и 2 лежат фонарь (F) и телефон (P). J открывает дневник. Левый Alt освобождает курсор для нажатия на значок книги.',
+          mobile
+            ? 'Коснись «Команда», чтобы открыть дела рядом. Веди пальцем для обзора. Нажми «Действие» у двери, «Встать» после отдыха или «Выйти» в шкафу. Книга открывает дневник, рюкзак — вещи, телефон — приложения. На улице коснись карты. Кнопка «Сменить героя» листает выбранных друзей в одиночной игре.'
+            : '[J] — дневник. [E] — действие. [Q] — команда. [G] — способность. [1–5] — быстрые слоты. После отдыха [Q] позволяет встать. Tab — рюкзак, M — карта, F — фонарик, P — телефон. Левый Alt освобождает курсор для нажатия на значок книги.',
         ],
         [
           'Шум и вайб',
@@ -98,7 +100,7 @@ function pages() {
           'Прокачка I — V',
           'Каждые 8 очков опыта дают уровень. Пороги 0 / 8 / 16 / 24 / 32. Зарабатывай, выполняй дела и используй способности.',
         ],
-        ...team.map(([name, perk, risk, upgrade], i) => [
+        ...displayTeam.map(([i, name, perk, risk, upgrade]) => [
           name + ' · ' + level(i) + '/5 · ' + g.members[i].xp + ' опыта',
           perk + '. ' + risk + '. ' + upgrade + '. ' + skills[i],
         ]),
@@ -233,7 +235,9 @@ function render() {
     body.textContent = query
       ? 'Совпадений нет. Попробуй другое слово.'
       : 'Нажми ☆ рядом с записью, чтобы сохранить её здесь.'
-  body.scrollTop = 0
+  $('bookPages').scrollTop = 0
+  const current = tabs.querySelector('[aria-pressed=true]')
+  if (current) tabs.scrollLeft = current.offsetLeft - (tabs.clientWidth - current.offsetWidth) / 2
 }
 export function openBook() {
   const book = $('handbook')
@@ -246,10 +250,19 @@ export function openBook() {
     if (document.pointerLockElement) controls.unlock()
   }
   contents = pages()
+  if (mobile) {
+    for (const [, cards] of contents)
+      for (const card of cards)
+        for (const i of [0, 1])
+          card[i] = card[i]
+            .replaceAll('Q', '«Команда»')
+            .replace(' · T', '')
+            .replace('пробел или кнопку', '«Сейчас!»')
+  }
   $('bookDate').textContent = 'День ' + g.day + '   /   ' + timeLabel() + '   ·   №152'
   $('findNote').value = ''
-  render()
   book.showModal()
+  render()
 }
 export function bindBook() {
   $('bookKey').onclick = openBook

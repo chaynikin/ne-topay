@@ -1,5 +1,5 @@
 import { $ } from './config.js'
-import { team, game as g, read, write } from './campaign.js'
+import { team, displayTeam, game as g, read, write } from './campaign.js'
 import { room, connect, leave, mine, pick, options, startRoom, canStart, post } from './coop.js'
 import { syncHandlers } from './sync.js'
 import { say } from './ui.js'
@@ -13,7 +13,7 @@ function paint() {
   $('seats').hidden = false
   $('lobbyTitle').textContent = 'Комната ' + room.code
   $('roster').replaceChildren()
-  team.forEach(([name, perk], role) => {
+  displayTeam.forEach(([role, name, perk]) => {
     const b = document.createElement('button'),
       seat = room.players.find((p) => p.role === role)
     const who = document.createElement('strong'),

@@ -1,7 +1,9 @@
+import { character, football } from './characters.js'
+import { order } from './ui.js'
 import { room as network, occupied } from './coop.js'
 import { zone } from './sync.js'
 import { T } from './vendor/three.js'
-import { game as g, team, level, night, outage } from './campaign.js'
+import { game as g, team, displayTeam, level, night, outage } from './campaign.js'
 import { playerState as p, interior as h, session } from './state.js'
 import { scene, cam, r, comp, tier, clock, skyDome } from './main.js'
 import { entranceHandles, floors, entrances, riding, stadiumPoint } from './world.js'
@@ -29,37 +31,17 @@ function sculpture(build) {
     new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.81 }),
   )
 }
-function person(i, sit = false) {
-  const coat = team[i]?.[4] ?? 0x674a68,
-    skin = 0xe1ab83,
-    hair = [0x412b21, 0x68452b, 0x231c19, 0xa3673f, 0x362822, 0x191313, 0x968785][i]
-  return sculpture((o) => {
-    const y = sit ? 0.56 : 0.92
-    o(coat, 0, y + 0.26, 0, 0.221, 0.385, 0.163)
-    o(coat, 0, y + 0.49, -0.082, 0.223, 0.12, 0.135)
-    o(skin, 0, y + 0.602, 0, 0.079, 0.1, 0.074)
-    o(skin, 0, y + 0.766, 0.02, 0.131, 0.167, 0.139)
-    o(hair, 0, y + 0.852, -0.004, 0.138, 0.107, 0.15)
-    o(hair, 0, y + 0.768, -0.06, 0.135, 0.137, 0.09)
-    o(skin, 0, y + 0.751, 0.157, 0.026, 0.028, 0.025)
-    o(0x843e30, 0, y + 0.7, 0.145, 0.037, 0.006, 0.007)
-    if (i === 6) {
-      o(coat, 0, y - 0.045, 0, 0.28, 0.336, 0.208)
-      o(hair, 0, y + 0.85, -0.15, 0.086, 0.09, 0.09)
-    }
-    for (const sign of [-1, 1]) {
-      o(0x352922, sign * 0.048, y + 0.787, 0.151, 0.013, 0.011, 0.009)
-      o(skin, sign * 0.128, y + 0.751, 0.016, 0.023, 0.04, 0.022)
-      o(coat, sign * 0.214, y + 0.349, 0.025, 0.076, 0.212, 0.082, -0.12)
-      o(coat, sign * 0.222, y + 0.114, sit ? 0.205 : 0.086, 0.064, 0.195, 0.066, sit ? -1.12 : -0.21)
-      o(skin, sign * 0.211, y + (sit ? 0.056 : -0.063), sit ? 0.36 : 0.128, 0.05, 0.08, 0.052)
-      o(0x263342, sign * 0.108, y - (sit ? 0.04 : 0.18), sit ? 0.16 : 0, 0.108, 0.29, 0.107, sit ? 1.55 : 0)
-      o(0x212938, sign * 0.118, 0.3, sit ? 0.366 : 0, 0.08, 0.276, 0.087)
-      o(0x171b20, sign * 0.118, 0.075, sit ? 0.432 : 0.06, 0.094, 0.073, 0.158)
-      o(0xc0b9a4, sign * 0.118, 0.027, sit ? 0.432 : 0.06, 0.093, 0.025, 0.157)
-    }
+// The thermal overlay shares the same articulated geometry without nameplates.
+function silhouette(id, material) {
+  const model = character(id)
+  model.traverse((m) => {
+    if (!m.isMesh) return
+    m.material = material
+    m.renderOrder = 42
   })
+  return model
 }
+
 let actors, patrol, weatherFx, feed
 function put(root, m, x, y, z, a = 0) {
   if (m.parent !== root) root.add(m)
@@ -98,7 +80,7 @@ function init() {
   c.fillRect(0, 0, 512, 384)
   c.fillStyle = '#902825'
   c.textAlign = 'center'
-  c.font = 'bold 36px Arial'
+  c.font = 'bold 36px Tsap-Tsarap, sans-serif'
   ;['В кв. 152 устроили', 'притон!', 'Вызываю', 'участкового!'].forEach((line, i) =>
     c.fillText(line, 256, 93 + i * 69),
   )
@@ -106,15 +88,15 @@ function init() {
     new T.PlaneGeometry(0.85, 0.64),
     new T.MeshBasicMaterial({ map: new T.CanvasTexture(poster), side: 2 }),
   )
-  const aura = person(6)
-  aura.material = new T.MeshBasicMaterial({
+  const thermal = new T.MeshBasicMaterial({
     color: 0xff8438,
     transparent: true,
     opacity: 0.36,
     depthTest: false,
     depthWrite: false,
   })
-  aura.renderOrder = 42
+  const aura = silhouette('rose', thermal)
+
   const mess = sculpture((o) => {
     for (let j = 0; j < 8; j++) {
       const x = Math.sin(j * 5) * 0.55,
@@ -132,9 +114,10 @@ function init() {
       o(j % 2 ? 0xe4cdaa : 0xa88462, 0, 0.146 + j * 0.255, 0, 0.63, 0.19, 0.272, j * 0.14)
   })
   return {
-    standing: team.map((_, i) => person(i)),
-    seated: team.map((_, i) => person(i, true)),
+    standing: team.map((_, i) => character(i)),
+    seated: team.map((_, i) => character(i, true)),
     aura,
+    thermal,
     cat,
     notice,
     mess,
@@ -152,16 +135,16 @@ function init() {
         o(0x33413c, i * 0.34, 0.507, 0, 0.064, 0.045, 0.068)
       }
     }),
-    ball: sculpture((o) => o(0xfdedd3, 0, 0, 0, 0.12, 0.12, 0.12)),
-    crowd: [person(6, true), person(6, true)],
-    inspector: person(3),
+    ball: football(),
+    crowd: [character('rose', true), character('lilac', true)],
+    visitors: new Map(),
     dust: particles(140, 1.7, 0.019, 0xd7bf9c),
     fire: particles(250, 4, 0.087, 0xffb548),
     trash: box(0x285450, 0.62, 0.48, 0.54),
     loot: box(0xc58932, 0.27, 0.15, 0.19),
-    markers: [cat, person(3), box(0xfabb00, 0.28, 0.2, 0.2)].map((m) => {
+    markers: [cat, silhouette('inspector', thermal), box(0xfabb00, 0.28, 0.2, 0.2)].map((m) => {
       const a = m.clone()
-      a.material = aura.material
+      if (a.isMesh) a.material = thermal
       a.renderOrder = 41
       return a
     }),
@@ -177,7 +160,7 @@ function outfit(actor, name) {
   c.beginPath()
   c.roundRect(0, 0, 384, 72, 26)
   c.fill()
-  c.font = 'bold 34px Arial'
+  c.font = 'bold 34px Tsap-Tsarap, sans-serif'
   c.fillStyle = '#fff1d3'
   c.textAlign = 'center'
   c.fillText(name, 192, 48, 350)
@@ -189,7 +172,7 @@ function outfit(actor, name) {
   tag.position.y = 2.03
   tag.scale.set(1.02, 0.19, 1)
   const gear = new T.Group()
-  gear.position.set(-0.211, 0.87, 0.18)
+  gear.position.set(0.032, -0.337, 0.016)
   const phone = new T.Mesh(
     new T.BoxGeometry(0.092, 0.183, 0.022),
     new T.MeshStandardMaterial({ color: 0x22222c }),
@@ -221,7 +204,8 @@ function outfit(actor, name) {
   lens.position.y = 0.107
   torch.add(beam, lens)
   gear.add(phone, torch)
-  actor.add(tag, gear)
+  actor.add(tag)
+  actor.getObjectByName('fore-1').add(gear)
   return { tag, gear, phone, torch, beam, lens }
 }
 function drawFriends(dt, flat) {
@@ -243,8 +227,13 @@ function drawFriends(dt, flat) {
     const turn = v.yaw + Math.PI - a.rotation.y
     a.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha
     a.rotation.z = step * (v.run ? 0.055 : 0.025)
-    a.scale.y += ((v.crouch ? 0.68 : 1) - a.scale.y) * alpha
-    kit.gear.rotation.x = -v.pitch
+    const motion = (a.userData.motion ??= { speed: 0, crouch: 0 })
+    motion.speed += ((v.moving ? (v.run ? 1.4 : 1) : 0) - motion.speed) * alpha
+    motion.crouch += (Number(!!v.crouch) - motion.crouch) * alpha
+    a.pose(clock + player.role, motion.speed, motion.crouch, v.jump)
+    kit.tag.visible = kit.gear.visible = true
+    kit.tag.position.y = v.crouch ? 1.63 : 2.03
+    kit.gear.rotation.x = -v.pitch - kit.gear.parent.rotation.x
     kit.phone.visible = v.item === 'phone'
     kit.torch.visible = v.item === 'flashlight'
     kit.beam.visible = kit.lens.visible = !!v.beam
@@ -259,11 +248,12 @@ function drawSquad(room) {
     if (network.live && occupied(i)) continue
     if (a.userData.equipment) {
       a.userData.equipment.tag.visible = a.userData.equipment.gear.visible = false
-      a.scale.y = 1
+      a.userData.equipment.tag.position.y = 2.03
       a.rotation.z = 0
     }
     if (i === g.id || g.hidden || (network.live && !network.bots)) continue
     if (g.escort === i && !room) {
+      a.pose(clock, p.speed ? 1 : 0)
       const inCab = riding()
       const yaw = cam.rotation.y
       put(
@@ -314,14 +304,17 @@ function drawSquad(room) {
     if (i === 4 && g.botGame) put(room.scene, actors.pad, x + 0.28, 1.02, z, turn)
     if (g.members[i].eating > g.elapsed)
       put(room.scene, actors.snack, x - 0.29, 1.31 + Math.sin(clock * 3) * 0.21, z)
+    mesh.pose(clock + i)
     put(room.scene, mesh, x, 0.004 * Math.sin(clock * 2 + i), z, turn + 0.064 * Math.sin(0.8 * clock + i))
   }
 }
 export function mirrorPlayer(show) {
   if (!actors || !g.active || h.flatWorld) return
   const actor = actors.standing[g.id]
-  if (show) put(scene, actor, p.x, p.y, p.z, cam.rotation.y + Math.PI)
-  else actor.visible = false
+  if (show) {
+    actor.pose(clock, p.speed ? (p.sprinting ? 1.4 : 1) : 0, p.crouching, !!g.jump)
+    put(scene, actor, p.x, p.y, p.z, cam.rotation.y + Math.PI)
+  } else actor.visible = false
 }
 function granny(dt, room) {
   const out = g.away || g.patrol || g.decoy || g.stars === 4 || g.event?.type === 'hold'
@@ -382,6 +375,7 @@ function granny(dt, room) {
     patrol.pose(dt, clock, g.patrol ? 1 : 0, 1, 0)
   }
   if (g.id === 3 && !g.away) {
+    actors.thermal.opacity = p.thermalUntil > clock ? 0.67 + 0.16 * Math.sin(clock * 8) : 0.36
     if (room?.num === 152)
       put(
         room.scene,
@@ -390,19 +384,24 @@ function granny(dt, room) {
         -3,
         out ? 12 : g.seconds < 90 ? 3 : 6.7,
       )
-    else if (!room && (level() >= 3 || Math.abs(y - p.y) < 4)) put(scene, actors.aura, x, y, z, angle)
+    else if (!room && (p.thermalUntil > clock || level() >= 3 || Math.abs(y - p.y) < 4))
+      put(scene, actors.aura, x, y, z, angle)
   }
 }
 export function drawActors(dt) {
   if (!g.active) return
   if (!actors) {
     actors = init()
-    actors.all = Object.values(actors).flat()
+    actors.all = Object.values(actors)
+      .flat()
+      .filter((m) => m.isObject3D)
   }
   const rattle = g.event?.type === 'hold' || (g.patrol > 0 && g.patrol < 1.1)
   for (const handle of entranceHandles) handle.rotation.z = rattle ? 0.37 * Math.abs(Math.sin(clock * 9)) : 0
   for (const m of actors.all) m.visible = false
+  for (const m of actors.visitors.values()) m.visible = false
   const room = h.flatWorld
+  actors.standing[1].heldBall.visible = actors.seated[1].heldBall.visible = !g.ballTime && !g.juggle
   drawSquad(room)
   drawFriends(dt, room)
   granny(dt, room)
@@ -435,21 +434,56 @@ export function drawActors(dt) {
   if (g.stars === 4) put(scene, actors.notice, 1.27, 1.55, origin - 4.6, -Math.PI / 2)
   if (g.wire) put(scene, actors.wire, 0.42, 13.5, origin - 0.9)
   if (g.day >= 20) put(scene, actors.cat, 0.92, 16.5, origin - 6.58, -1.5)
-  if (g.event && ['police', 'inspector', 'neighbor'].includes(g.event.type))
-    put(
-      scene,
-      actors.inspector,
-      g.event.type === 'neighbor' ? 3.8 : 0.1,
-      g.event.type === 'neighbor' ? p.y : 16.5,
-      g.event.type === 'neighbor' ? p.z : origin - 6.38,
+  const visitor = (id, x, y, z, angle, speed = 0) => {
+    if (!actors.visitors.has(id)) actors.visitors.set(id, character(id))
+    const m = actors.visitors.get(id)
+    m.pose(clock, speed)
+    return put(scene, m, x, y, z, angle)
+  }
+  let inspector
+  if (g.event && ['police', 'inspector', 'neighbor'].includes(g.event.type)) {
+    const neighbor = g.event.type === 'neighbor'
+    inspector = visitor(
+      neighbor ? 'drill' : g.event.type,
+      neighbor ? 3.8 : 0.1,
+      neighbor ? p.y : 16.5,
+      neighbor ? p.z : origin - 6.38,
       -1.57,
     )
+  } else if (order && order.time <= 3 && !order.rope) {
+    visitor(
+      order.shop === 0 ? 'pizza' : 'grocery',
+      0.18,
+      16.5,
+      origin - 6.38 + order.time,
+      order.time ? Math.PI : -1.57,
+      order.time ? 1 : 0,
+    )
+  }
+  if (!room && p.entrance === 2 && !p.out) {
+    if (Math.abs(p.floor - 3) <= 1) visitor('lyuba', 0.38, 7.5, origin - 5.85, 0.12)
+    if (Math.abs(p.floor - 7) <= 1 && g.event?.type !== 'neighbor')
+      visitor('drill', 0.24, 19.5, origin - 5.8, g.drill ? -1.57 : 0.26)
+  }
+  if (!room && p.out && order?.rope && order.time <= 3)
+    visitor(order.shop === 0 ? 'pizza' : 'grocery', 14.8, 0, origin, -1.57)
+  if (!room && p.out && !night()) {
+    visitor('misha', 15.18, 0, -10.6, -1.5 + 0.34 * Math.sin(clock * 2))
+    for (const [i, id] of ['walker', 'commuter'].entries()) {
+      const t = (clock * 1.22 + 39 * i) % 80
+      visitor(id, 13.1 + i, 0, 6 - Math.abs(t - 40), t < 40 ? 0 : Math.PI, 1)
+    }
+  }
   put(scene, actors.trash, 16.65, 0.48, -10.5)
   if (g.stash) put(scene, actors.loot, stadiumPoint[0], 0.15, stadiumPoint[1] + 14)
-  if (g.id === 3 && level() >= 3 && !room)
-    for (const [i, m] of [actors.cat, actors.inspector, actors.loot].entries())
-      if (m.visible) put(scene, actors.markers[i], ...m.position.toArray(), m.rotation.y)
-  if (g.day >= 50 && !night()) actors.crowd.forEach((a, i) => put(scene, a, 16.4, 0, -13.5 + i * 0.8, -1.57))
+  if (g.id === 3 && (level() >= 3 || p.thermalUntil > clock) && !room)
+    for (const [i, m] of [actors.cat, inspector, actors.loot].entries())
+      if (m?.visible) put(scene, actors.markers[i], ...m.position.toArray(), m.rotation.y)
+  if (g.day >= 50 && !night())
+    actors.crowd.forEach((a, i) => {
+      a.pose(clock + i * 2)
+      put(scene, a, 16.4, 0, -13.5 + i * 0.8, -1.57 + (i ? -0.23 : 0.23))
+    })
 }
 function apartmentWeather(room) {
   if (!room.precip) {
@@ -537,7 +571,54 @@ export function cameraWidget(ctx) {
   ctx.drawImage(canvas, 0, 0, 112, 74)
   ctx.restore()
   ctx.fillStyle = '#ffb277'
-  ctx.font = 'bold 14px Arial'
+  ctx.font = 'bold 14px Tsap-Tsarap, sans-serif'
   ctx.textAlign = 'center'
   ctx.fillText('● Глазок', 315, 536)
+}
+
+// Render through the game's existing WebGL context. Only the two preview
+// sizes are retained, so reopening setup never allocates another renderer.
+const previews = new Map()
+export function drawPortraits(cards, full = false) {
+  let portraits = previews.get(full)
+  if (!portraits) {
+    const w = 300,
+      h = 340
+    const stage = new T.Scene()
+    const eye = new T.PerspectiveCamera(26, w / h, 0.05, 5)
+    eye.position.set(0, 1.57, full ? 4.35 : 1.62)
+    eye.lookAt(0, full ? 0.94 : 1.45, 0)
+    const key = new T.DirectionalLight(0xffe6ce, 2.25)
+    key.position.set(2, 4, 3)
+    const rim = new T.DirectionalLight(0xbcdcff, 3.4)
+    rim.position.set(-2, 2, -2)
+    stage.add(key, rim, new T.HemisphereLight(0xfff5e8, 0x97878b, 1.7))
+    const rt = new comp.renderTarget1.constructor(w, h, { colorSpace: T.SRGBColorSpace })
+    const prev = r.getRenderTarget(),
+      alpha = r.getClearAlpha()
+    const data = new Uint8Array(w * h * 4)
+    try {
+      r.setRenderTarget(rt)
+      r.setClearAlpha(0)
+      portraits = displayTeam.map(([i]) => {
+        const actor = character(i)
+        actor.rotation.y = full ? -0.52 : -0.22
+        if (i === 0) actor.getObjectByName('fore1').rotation.x = -1.42
+        stage.add(actor)
+        r.render(stage, eye)
+        r.readRenderTargetPixels(rt, 0, 0, w, h, data)
+        stage.remove(actor)
+        const pixels = new ImageData(w, h)
+        for (let y = 0; y < h; y++)
+          pixels.data.set(data.subarray(y * w * 4, (y + 1) * w * 4), (h - y - 1) * w * 4)
+        return pixels
+      })
+    } finally {
+      r.setRenderTarget(prev)
+      r.setClearAlpha(alpha)
+      rt.dispose()
+    }
+    previews.set(full, portraits)
+  }
+  cards.forEach((canvas, i) => canvas.getContext('2d').putImageData(portraits[i], 0, 0))
 }
