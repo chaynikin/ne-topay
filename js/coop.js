@@ -9,6 +9,8 @@ const links = new Map()
 let peer,
   callbacks,
   timer,
+  relayTimer,
+  reconnectTimer,
   heartbeat,
   epoch = 0,
   loading
@@ -19,33 +21,113 @@ const clean = (v, n) =>
         .trim()
         .slice(0, n)
     : ''
+// Keep PeerJS's public relays when overriding its default RTCConfiguration.
+// Metered documents a separate public TURN REST auth endpoint for Open Relay:
+// https://www.metered.ca/tools/openrelay/ (Static Auth). No account keys here.
+async function rtcConfig() {
+  const iceServers = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+    {
+      urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'],
+      username: 'peerjs',
+      credential: 'peerjsp',
+    },
+  ]
+  if (crypto.subtle) {
+    const encode = (s) => new TextEncoder().encode(s)
+    const key = await crypto.subtle.importKey(
+      'raw',
+      encode('openrelayprojectsecret'),
+      { name: 'HMAC', hash: 'SHA-1' },
+      false,
+      ['sign'],
+    )
+    const username = Math.floor(Date.now() / 1000 + 86400) + ':ne-topay'
+    const signature = await crypto.subtle.sign('HMAC', key, encode(username))
+    iceServers.push({
+      urls: [
+        'turn:staticauth.openrelay.metered.ca:80?transport=udp',
+        'turn:staticauth.openrelay.metered.ca:443?transport=udp',
+        'turn:staticauth.openrelay.metered.ca:80?transport=tcp',
+        'turn:staticauth.openrelay.metered.ca:443?transport=tcp',
+        'turns:staticauth.openrelay.metered.ca:443?transport=tcp',
+      ],
+      username,
+      credential: btoa(String.fromCharCode(...new Uint8Array(signature))),
+    })
+  }
+  return { iceServers, iceTransportPolicy: 'all', sdpSemantics: 'unified-plan' }
+}
+
+function script(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script')
+    const timeout = setTimeout(() => s.onerror(), 5000)
+    s.integrity = 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu'
+    s.crossOrigin = 'anonymous'
+    s.onload = () => {
+      clearTimeout(timeout)
+      if (window.Peer) resolve()
+      else reject()
+    }
+    s.onerror = () => {
+      clearTimeout(timeout)
+      s.remove()
+      reject()
+    }
+    s.src = src
+    document.head.append(s)
+  })
+}
 function load() {
   if (window.Peer) return Promise.resolve()
-  if (!loading)
-    loading = new Promise((resolve, reject) => {
-      const s = document.createElement('script')
-      s.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js'
-      s.integrity = 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu'
-      s.crossOrigin = 'anonymous'
-      s.onload = resolve
-      s.onerror = () => {
-        loading = null
-        reject()
-      }
-      document.head.append(s)
+  loading ??= script(new URL('./lib/peerjs.min.js', import.meta.url))
+    .catch(() => script('https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js'))
+    .finally(() => {
+      loading = null
     })
   return loading
 }
-export function leave() {
+function stopAttempt() {
   epoch++
   clearTimeout(timer)
+  clearTimeout(relayTimer)
+  clearTimeout(reconnectTimer)
+  links.clear()
+  peer?.destroy()
+  peer = null
+}
+function connected() {
+  clearTimeout(timer)
+  clearTimeout(relayTimer)
+  callbacks.status?.('Подключено!')
+}
+// Candidate gathering alone does not mean WebRTC actually chose a relay.
+async function reportRoute(c) {
+  try {
+    const stats = await c.peerConnection?.getStats()
+    if (!stats || links.get(c.peer) !== c || room.live) return
+    let pair
+    stats.forEach((s) => {
+      if (s.type === 'transport' && s.selectedCandidatePairId) pair = stats.get(s.selectedCandidatePairId)
+      if (!pair && s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded') pair = s
+    })
+    if (
+      pair &&
+      [pair.localCandidateId, pair.remoteCandidateId].some((id) => stats.get(id)?.candidateType === 'relay')
+    )
+      callbacks.status?.('Подключено! Ретрансляция через TURN.')
+  } catch {
+    /* Statistics are optional on older mobile browsers. */
+  }
+}
+export function leave() {
+  stopAttempt()
   clearInterval(heartbeat)
   room.live = false
   room.poses.clear()
   room.players = []
-  links.clear()
-  peer?.destroy()
-  peer = null
 }
 function fail(reason) {
   const live = room.live
@@ -193,12 +275,18 @@ function fromHost(d) {
   }
   if (d.type === 'refuse') return fail(d.started ? 'Игра уже началась' : 'Все шесть мест заняты')
   if (!room.live && ['lobby', 'start'].includes(d.type)) {
-    clearTimeout(timer)
+    const joining = !room.players.length
     room.players = d.players
     room.bots = d.bots
     room.pace = d.pace
     if (d.type === 'start') begin()
-    else callbacks.paint()
+    else {
+      callbacks.paint()
+      if (joining) {
+        connected()
+        reportRoute(links.get(prefix + room.code))
+      }
+    }
   } else if (room.live && d.type === 'world') {
     if (
       !Array.isArray(d.poses) ||
@@ -216,7 +304,7 @@ function fromHost(d) {
     if (player) callbacks.chat(player, clean(d.text, 120))
   }
 }
-function channel(c, name) {
+function channel(c, name, retry) {
   const current = epoch
   if (links.size >= 12 || links.has(c.peer) || (!room.host && c.peer !== prefix + room.code)) {
     c.close()
@@ -224,7 +312,7 @@ function channel(c, name) {
   }
   links.set(c.peer, c)
   c.on('open', () => {
-    if (!room.host) send(c, { type: 'join', name })
+    if (current === epoch && !room.host) send(c, { type: 'join', name })
   })
   c.on('data', (d) => {
     if (current !== epoch || links.get(c.peer) !== c || !d || typeof d !== 'object') return
@@ -233,7 +321,8 @@ function channel(c, name) {
   })
   const drop = () => {
     if (current !== epoch || !links.delete(c.peer)) return
-    if (!room.host) return fail('Связь с хозяином потеряна')
+    if (!room.host)
+      return room.players.length ? fail('Связь с хозяином потеряна') : retry('Канал WebRTC закрылся.')
     const old = known(c)
     if (!old) return
     room.players = room.players.filter((p) => p !== old)
@@ -253,32 +342,88 @@ export async function connect(code, name, handlers) {
   room.code = code || Array.from(crypto.getRandomValues(new Uint8Array(5)), (x) => alphabet[x % 32]).join('')
   room.bots = true
   room.pace = 1
-  timer = setTimeout(() => fail('Нет ответа. Проверьте код и подключение к сети.'), 18000)
+  if (code && !/^[A-Z0-9]{5}$/.test(code)) return fail('Неверный код. Введи 5 латинских букв или цифр.')
+  handlers.status?.('Подключение к серверу…')
+  let config
   try {
-    await load()
-    if (current !== epoch) return
-    peer = new window.Peer(code ? undefined : prefix + room.code)
-    peer.on('open', (id) => {
-      if (current !== epoch || room.players.length) return
-      room.me = id
-      if (room.host) {
-        clearTimeout(timer)
-        seat(id, name)
-      } else channel(peer.connect(prefix + code, { reliable: true, serialization: 'json' }), name)
-    })
-    peer.on('connection', (c) => {
-      if (room.host && current === epoch) channel(c)
-      else c.close()
-    })
-    peer.on('error', (e) => {
-      if (current !== epoch || room.live || room.players.length) return
-      fail(
-        e.type === 'peer-unavailable'
-          ? 'Комната не найдена. Проверьте код.'
-          : 'Не удалось подключиться к PeerJS. Попробуйте ещё раз.',
-      )
-    })
+    ;[, config] = await Promise.all([load(), rtcConfig()])
   } catch {
-    if (current === epoch) fail('Нет связи с PeerJS. Одиночная игра доступна.')
+    if (current === epoch) fail('Не удалось загрузить PeerJS или настроить WebRTC. Одиночная игра доступна.')
+    return
   }
+  if (current !== epoch) return
+  function attempt(n) {
+    const token = epoch
+    const active = () => token === epoch
+    const label = ' · попытка ' + n + ' из 3'
+    function retry(reason) {
+      if (!active() || room.players.length) return
+      if (n === 3) return fail(reason + ' Исчерпаны 3 попытки.')
+      stopAttempt()
+      const next = epoch
+      handlers.status?.(reason + ' Повторяем подключение…')
+      timer = setTimeout(() => {
+        if (next === epoch) attempt(n + 1)
+      }, 500 * n)
+    }
+    handlers.status?.('Подключение к серверу…' + label)
+    timer = setTimeout(() => retry('Сервер PeerJS не ответил за 10 секунд.'), 10000)
+    try {
+      // Fresh guest ID prevents a stale channel from taking the next attempt's seat.
+      const id = room.host ? prefix + room.code : crypto.randomUUID?.()
+      const client = (peer = new window.Peer(id, { config }))
+      let reconnects = 0
+      client.on('open', (id) => {
+        if (!active()) return
+        clearTimeout(reconnectTimer)
+        reconnects = 0
+        if (room.players.length) {
+          if (!room.live) handlers.status?.('Связь с сервером восстановлена.')
+          return
+        }
+        clearTimeout(timer)
+        room.me = id
+        if (room.host) {
+          seat(id, name)
+          connected()
+          return
+        }
+        handlers.status?.('Поиск хоста…' + label)
+        timer = setTimeout(() => retry('Хост не ответил за 10 секунд.'), 10000)
+        relayTimer = setTimeout(() => handlers.status?.('Проверка подключения через TURN…' + label), 4000)
+        try {
+          const c = client.connect(prefix + code, { reliable: true, serialization: 'json' })
+          if (!c) return retry('Не удалось создать канал WebRTC.')
+          channel(c, name, retry)
+        } catch {
+          retry('Ошибка создания канала WebRTC.')
+        }
+      })
+      client.on('connection', (c) => {
+        if (room.host && active()) channel(c)
+        else c.close()
+      })
+      client.on('disconnected', () => {
+        if (!active() || room.live) return
+        if (!room.players.length) return retry('Потеряна связь с PeerJS.')
+        if (!room.host) return
+        if (++reconnects > 2) return handlers.status?.('Сервер недоступен. Новые игроки не смогут войти.')
+        handlers.status?.('Восстанавливаем связь с сервером…')
+        reconnectTimer = setTimeout(() => {
+          if (active() && client.disconnected && !client.destroyed && !room.live) client.reconnect()
+        }, 1000 * reconnects)
+      })
+      client.on('error', (e) => {
+        if (!active() || room.live || room.players.length) return
+        if (e.type === 'peer-unavailable')
+          return fail('Комната ' + code + ' не найдена. Проверь код и убедись, что хост в лобби.')
+        if (e.type === 'unavailable-id') return fail('Код комнаты уже занят. Создай комнату ещё раз.')
+        if (e.type === 'browser-incompatible') return fail('Этот браузер не поддерживает WebRTC.')
+        retry(e.type === 'webrtc' ? 'Ошибка WebRTC.' : 'Не удалось подключиться к серверу PeerJS.')
+      })
+    } catch {
+      retry('Не удалось запустить PeerJS.')
+    }
+  }
+  attempt(1)
 }

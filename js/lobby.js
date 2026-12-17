@@ -78,6 +78,7 @@ export function bindRoom(launch, finish) {
     waiting(true)
     connect(code, name, {
       ...sync,
+      status,
       paint,
       start() {
         dialog.close()
