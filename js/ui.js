@@ -1,3 +1,4 @@
+import { game, favourite, combo, night, price, outage, eat } from './campaign.js'
 import { initPhone, tapPhone, catalog, shops, useItem } from './phone.js'
 import {
   $,
@@ -269,6 +270,8 @@ function paintPlan(c, full) {
   c.strokeRect(-W / 2 + 0.5, -H / 2 + 0.5, W - 1, H - 1)
   c.shadowBlur = 0
   if (full) labels.push(['Стадион', ...stadiumPoint], ['Пожарная\nчасть', -66, -71])
+  if (game.stash) labels.push(['✦ Тайник', stadiumPoint[0], stadiumPoint[1] + 14])
+  if (game.trash || game.lyuba) labels.push(['Бак', 16.65, -10.5])
   c.textAlign = 'center'
   c.textBaseline = 'middle'
   for (const [name, X, Z] of labels) {
@@ -285,7 +288,15 @@ function paintPlan(c, full) {
       c.strokeStyle = '#0b0c0ef5'
       c.strokeText(text, u, y)
       c.fillStyle =
-        name === '22' ? '#ffda88' : name === 'Пятёрочка' ? '#a1f4b1' : major ? '#faebcb' : '#dfdacd'
+        name === game.job
+          ? '#6bff9b'
+          : name === '22'
+            ? '#ffda88'
+            : name === 'Пятёрочка'
+              ? '#a1f4b1'
+              : major
+                ? '#faebcb'
+                : '#dfdacd'
       c.fillText(text, u, y)
     })
   }
@@ -473,6 +484,8 @@ function take(id) {
 }
 
 function showSheet(page) {
+  if (page === 'fridge' && outage()) return say('Нет питания · холодильник отключён')
+  if (page === 'phone' && game.phone <= 0) return say('Телефон разряжен · зарядка утром')
   if (!session.started || interior.crossing || viewing || (session.paused && !sheet)) return
   session.paused = true
   controls.enabled = false
@@ -772,24 +785,6 @@ function populateSettings() {
 }
 
 function bindMenu() {
-  $('start').onclick = () => {
-    if (session.started || !session.ready) return
-    session.started = true
-    cam.rotation.set(0, 0, 0)
-    play()
-    say(
-      mobile
-        ? 'Осмотритесь движением пальца'
-        : keyName(prefs.forward) +
-            ' — вперёд   ·   ' +
-            keyName(prefs.interact) +
-            ' — действие   ·   ' +
-            keyName(prefs.flash) +
-            ' — фонарь   ·   Esc — пауза',
-      4600,
-    )
-  }
-
   $('config').onclick = $('gear').onclick = () => panel()
 
   $('resume').onclick = $('dismiss').onclick = play
@@ -870,7 +865,7 @@ function inventory() {
 
   messages = [
     ['Кирилл', 'Мяч на диване. Кто во двор?'],
-    ['Макс', 'Если закажете пиццу, не звоните в домофон. Бабушка снизу всё слышит.'],
+    ['Демьян', 'Если закажете пиццу, не звоните в домофон. Бабушка снизу всё слышит.'],
     ['Кирилл', 'Можно через балкон. Верёвка у окна.'],
   ]
 
@@ -909,11 +904,22 @@ function inventory() {
     },
     close: closeSheet,
     checkout(food, rope, quiet, shop) {
-      const total = food.reduce((n, id) => n + goods[id][3], 0)
+      if (game.id !== 0) return false
+      const total = food.reduce((n, id) => n + price(id, catalog[id]), 0)
       if (order || !food.length || total > interior.balance || food.length > bag.filter((v) => !v).length)
         return false
       interior.balance -= total
-      order = { food, time: rope && playerState.hoist ? 6 : 12, rope, quiet, shop }
+      favourite(0)
+      game.stats.orders++
+      game.members[0].xp += 2
+      game.delivery = false
+      order = {
+        food,
+        time: rope && night() && combo(0, 5) ? 0.01 : rope && playerState.hoist ? 6 : 12,
+        rope,
+        quiet,
+        shop,
+      }
       messages.push([
         'Курьер',
         shops[shop].name + ' · Заказ принят. ' + (rope ? 'Ждите на балконе.' : 'Оставлю у двери №152.'),
@@ -984,14 +990,18 @@ function inventory() {
       selected = +k
     }
     if (cmd === 'apply') {
+      if (bag[selected] === 'foam') game.foam = true
+      if (bag[selected] === 'games') game.vibe = Math.min(100, game.vibe + 18)
       notice = useItem(bag[selected])
       bag[selected] = null
     }
     if (cmd === 'eat') {
+      eat(bag[selected])
       bag[selected] = catalog[bag[selected]]?.shop === 0 ? 'box' : null
       sound(290, 0.14, 0.08, 'triangle', 110)
     }
     if (cmd === 'pickup') {
+      if (!speakerPlaced) return say('Колонка уже убрана')
       if (take('speaker')) {
         speakerPlaced = false
         return closeSheet()
@@ -999,20 +1009,24 @@ function inventory() {
       notice = 'Рюкзак полон'
     }
     if (cmd === 'music') {
+      if (outage()) return say('Нет питания')
       speakerOn = !speakerOn
       return closeSheet()
     }
     if (cmd === 'get') {
+      if (sheet === 'stash' && hiddenGoods[k] === 'key152' && game.id !== 0) return say('Это ключ Дани')
       const src = sheet === 'fridge' ? fridge : sheet === 'collect' ? order.food : hiddenGoods
       if (take(src[k])) {
         src.splice(+k, 1)
         if (sheet === 'collect' && !src.length) {
+          game.delivery = false
           order = null
           return closeSheet()
         }
       } else notice = 'Рюкзак полон'
     }
     if (cmd === 'store') {
+      if (sheet === 'stash') game.wardrobe = true
       const id = bag[k],
         dest = sheet === 'fridge' ? fridge : hiddenGoods
       if (id === 'speaker') speakerOn = false
@@ -1024,7 +1038,16 @@ function inventory() {
   }
 }
 
+export function quietMusic() {
+  speakerOn = false
+}
+export function restoreOrder(value) {
+  order = value
+  speakerPlaced = !(bag.includes('speaker') || hiddenGoods.includes('speaker'))
+}
 export {
+  fridge,
+  hiddenGoods,
   cancelBinding,
   captureKey,
   drawRadar,

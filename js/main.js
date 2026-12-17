@@ -1,3 +1,6 @@
+import { bindCampaign, frameGame } from './gameplay.js'
+import { game, night, outage } from './campaign.js'
+import { drawActors, weather, mirrorPlayer } from './actors.js'
 import { updatePhone } from './phone.js'
 import {
   $,
@@ -84,6 +87,7 @@ let gl,
   gain,
   hum,
   wind,
+  softwareGL,
   appliedScale,
   skyDome,
   ambient,
@@ -327,8 +331,8 @@ let lastCap = null
 let fpsStart = 0
 let fpsFrames = 0
 
-// The preview only needs repainting on resize or settings changes. A single
-// pending callback also prevents repeated resumes from doubling the game loop.
+// Keep a single pending callback. Do not enqueue expensive courtyard renders
+// behind setup dialogs, especially on software-only WebGL devices.
 let queued = false
 function requestDraw() {
   if (!session.ready || queued || gl.isContextLost()) return
@@ -339,9 +343,13 @@ function requestDraw() {
 function frame(now) {
   queued = false
   if (gl.isContextLost()) return
-  if (!session.started) nextFrame = 0
+  if (!session.started && now - previous < (softwareGL ? 4500 : 49)) return requestDraw()
+  if (!$('campaign').hidden && !game.task) {
+    previous = now
+    return requestDraw()
+  }
   renderFrame(now)
-  if (session.started) requestDraw()
+  requestDraw()
 }
 
 function renderFrame(now) {
@@ -360,12 +368,15 @@ function renderFrame(now) {
     fpsStart = now
     fpsFrames = 0
   }
-  const elapsed = session.started ? Math.max(0, (now - previous) / 1000) : 0
+  const elapsed = Math.max(0, (now - previous) / 1000)
   const dt = Math.min(elapsed, 0.05)
   previous = now
   clock += dt
 
-  if (session.started && (!session.paused || playerState.equipped === 'phone')) tickHome(dt, elapsed)
+  frameGame(elapsed)
+  if (game.task) return
+  if (session.started && (!session.paused || playerState.equipped === 'phone'))
+    tickHome(dt, elapsed * (game.fast ? 4 : 1))
   if (session.started && !session.paused && !interior.flatWorld) {
     animateDoors(dt)
     animateShops(dt)
@@ -379,6 +390,12 @@ function renderFrame(now) {
     playerState.reach = Math.max(0, playerState.reach - dt * 2.05)
   }
   const { nearest, o, Y, L, open } = updatePlayer(dt)
+  if (!session.started) {
+    const t = now / 1000
+    cam.position.set(34 + Math.cos(t * 0.09) * 5, 9 + Math.sin(t * 0.12), -6 + 8 * Math.sin(t * 0.09))
+    cam.lookAt(11, 5, -18)
+  }
+  drawActors(dt)
   updatePhone(dt, clock)
 
   if (interior.flatWorld) {
@@ -393,17 +410,18 @@ function renderFrame(now) {
     playerState.landing > 1 &&
     (playerState.x > 1 || Math.abs(local()) < 1.6)
   yard.visible =
+    !session.started ||
     open ||
     courtyardView ||
     (!riding() &&
       playerState.landing === 1 &&
       (playerState.x > 2.8 || doors[playerState.entrance].rotation.y > 1))
   if (session.started && !session.paused) driveTraffic(Math.min(0.5, elapsed))
-  stairCore.visible = !open
+  stairCore.visible = session.started && !open
   stairCore.position.z = entrances[nearest]
   floors.forEach((g, i) => {
     g.visible = !session.started
-      ? i === 5
+      ? false
       : !open
         ? i + 1 === playerState.floor ||
           i + 1 === playerState.landing ||
@@ -464,6 +482,7 @@ function renderFrame(now) {
       ? a
       : b,
   )
+  street.intensity = 39
   street.position.set(pole[0] - 1, 5, pole[1])
   entry.position.x = streetWall + 1.3
   entry.position.z = portals.reduce((a, b) =>
@@ -506,7 +525,7 @@ function renderFrame(now) {
     for (const { o, near, far, bounds } of vehicleBatches) {
       o.geometry = bounds.distanceToPoint(cam.position) > (tier >= 2 ? 31 : 21) ? far : near
     }
-    const radius = playerState.shop ? 70 : presets[tier].radius
+    const radius = !session.started ? 56 : playerState.shop ? 70 : presets[tier].radius
     for (const g of sectors.values()) {
       const [a, b] = g.userData.center
       const distance = (a - playerState.x) ** 2 + (b - playerState.z) ** 2
@@ -542,7 +561,29 @@ function renderFrame(now) {
           ' этаж'
     if (!session.paused && !interior.crossing) interact()
   }
-  reflectCabin()
+  if (!session.started) {
+    ambient.intensity = 0.65
+    moon.visible = skyDome.visible = street.visible = true
+    street.position.set(20, 5, -16)
+    street.intensity = 32 * flick
+    if (tier) scene.fog.density = 0.018
+    else scene.fog.far = 62
+  }
+  if (playerState.out && game.active && !night()) {
+    ambient.color.set(0xffedd0)
+    ambient.intensity = 1.32
+    moon.intensity = 2.4
+  }
+  if (outage() || game.blackout) {
+    for (const light of [bulb, central, end, rear, landing, windowLight]) light.visible = false
+    oldBulb.color.set(0x181818)
+  }
+  weather()
+  if (tier >= 2 && playerState.entrance === 2) {
+    mirrorPlayer(true)
+    reflectCabin()
+    mirrorPlayer(false)
+  }
   drawRadar()
   if (high) comp.render()
   else r.render(scene, cam)
@@ -563,7 +604,7 @@ function initGraphics() {
 
   const debugGL = gl.getExtension('WEBGL_debug_renderer_info')
 
-  const softwareGL =
+  softwareGL =
     debugGL &&
     /swiftshader|llvmpipe|software rasterizer/i.test(gl.getParameter(debugGL.UNMASKED_RENDERER_WEBGL))
 
@@ -651,7 +692,7 @@ function initLights() {
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
-   outgoingLight=mix(vec3(.026,.039,.069),vec3(.003,.007,.018),smoothstep(-.06,.69,elevation));
+   outgoingLight=diffuseColor.rgb*mix(vec3(.026,.039,.069),vec3(.003,.007,.018),smoothstep(-.06,.69,elevation));
    #include <opaque_fragment>
  `,
       )
@@ -870,10 +911,12 @@ async function startGame() {
     inventory()
     bindControls()
     bindMenu()
+    bindCampaign()
     await progress('Подготовка первого кадра…')
     previous = performance.now()
     renderFrame(previous)
     session.ready = true
+    requestDraw()
     $('home').removeAttribute('inert')
     document.getElementById('start').disabled = false
     document.getElementById('config').disabled = false

@@ -1,3 +1,5 @@
+import { game, outage, addNoise } from './campaign.js'
+import { hoist } from './gameplay.js'
 import { buildGranny } from './granny.js'
 import { streetView } from './street.js'
 import { glazing, aimWindows, moveWindows, obstructs } from './windows.js'
@@ -3094,7 +3096,7 @@ function makeFlat(num) {
     }
     profile.closePath()
     const soundBody = new T.ExtrudeGeometry(profile, { depth: sbL, bevelEnabled: false })
-    obj(soundBody, 0x232629, sbX, sbY, tvZ - sbL / 2)
+    home.audioSet = [obj(soundBody, 0x232629, sbX, sbY, tvZ - sbL / 2)]
     const grilleMap = canvas(512, 512, (c) => {
       c.fillStyle = '#45484e'
       c.fillRect(0, 0, 512, 512)
@@ -3107,9 +3109,10 @@ function makeFlat(num) {
         }
     })
     const grille = new T.MeshStandardMaterial({ map: grilleMap, roughness: 0.88 })
-    box(sbX - 0.14, sbY, tvZ, 0.003, 0.085, sbL - 0.059, grille)
+    home.audioSet.push(box(sbX - 0.14, sbY, tvZ, 0.003, 0.085, sbL - 0.059, grille))
     home.soundbarLED = flat(0x36434b)
-    rounded(sbX - 0.143, sbY + 0.011, tvZ + 1.182, 0.003, 0.012, 0.012, home.soundbarLED)
+    home.audioSet.push(rounded(sbX - 0.143, sbY + 0.011, tvZ + 1.182, 0.003, 0.012, 0.012, home.soundbarLED))
+    home.audioSet.forEach((piece) => (piece.userData.move = true))
     home.tvImage = F.paint('#162849', (c) => {
       for (let i = 0; i < 18; i++) {
         c.fillStyle = 'hsl(' + (180 + i * 5) + ',60%,' + (18 + i * 2) + '%)'
@@ -3174,6 +3177,7 @@ function makeFlat(num) {
       2.77,
       () => (interior.tvOn ? 'Выключить телевизор' : 'Включить телевизор'),
       () => {
+        if (outage() || game.broken) return say('Нет питания')
         interior.tvOn = !interior.tvOn
         if (!interior.tvOn) interior.consoleOn = false
         sound(550)
@@ -3188,6 +3192,7 @@ function makeFlat(num) {
       0.829,
       () => (interior.consoleOn ? 'Выключить приставку' : 'Включить приставку'),
       () => {
+        if (outage() || game.broken) return say('Нет питания')
         interior.consoleOn = !interior.consoleOn
         interior.tvOn = interior.consoleOn
         sound(440, 0.37, 0.11, 'sine', 880)
@@ -3377,7 +3382,7 @@ function makeFlat(num) {
   function readyParcel(rope) {
     return !old && order?.time === 0 && order.rope === rope
   }
-  const ropeAction = () => (readyParcel(true) ? showSheet('collect') : transition(old ? 152 : 145, true))
+  const ropeAction = () => (readyParcel(true) ? hoist() : transition(old ? 152 : 145, true))
   if (old) {
     bar(9.884, 0.824, -2.067, 9.884, 2.593, -2.067, 0.03, 0xc19661)
     for (let j = 0; j < 4; j++) oval(9.884, 1.03 + j * 0.362, -2.067, 0.051, 0.056, 0.051, gold)
@@ -4221,7 +4226,8 @@ function makeFlat(num) {
   rounded(0.712, hoodY, hoodZ, 0.064, 0.017, 0.577, flat(0xffdb9e, 2.1))
   point(0.714, hoodY - 0.09, hoodZ, 0xffcf88, old ? 0.68 : 0.88, 2.172)
   // Warm practical lights and a cool fill from the enclosed balcony.
-  roomScene.add(new T.HemisphereLight(old ? 0xffe6c6 : 0xfff4e2, 0xb7a2a3, old ? 0.61 : 1.04))
+  home.fill = new T.HemisphereLight(old ? 0xffe6c6 : 0xfff4e2, 0xb7a2a3, old ? 0.61 : 1.04)
+  roomScene.add(home.fill)
   const switches = [
     [5.765, 7.432, -PI / 2, 'Коридор'],
     [10.332, 8.832, 0, 'Прихожая'],
@@ -4253,6 +4259,16 @@ function makeFlat(num) {
     }
   }
   point(8.816, 1.98, -1.269, 0x9abff3, old ? 2.36 : 4.54, 5.691)
+  if (!old)
+    home.makePatrol = () => {
+      const save = drawing.root
+      drawing.root = new T.Group()
+      try {
+        return buildGranny({ paint: F.paint, surfaceGrid, movable })
+      } finally {
+        drawing.root = save
+      }
+    }
   if (old) {
     const character = buildGranny({ paint: F.paint, surfaceGrid, movable })
     home.granny = character.base
@@ -4602,11 +4618,11 @@ function studioFrame(s, dt) {
       (1 + 0.24 * Math.hypot(playerState.x - jet.flow.position.x, playerState.z - jet.flow.position.z))
   }
   for (const a of s.lights) {
-    a.k = T.MathUtils.damp(a.k, +a.on, 16, dt)
+    a.k = T.MathUtils.damp(a.k, +(a.on && !outage()), 16, dt)
     a.light.intensity = a.power * a.k
     a.bulb.material.color.copy(a.color).multiplyScalar(0.055 + 0.945 * a.k)
     a.rocker.rotation.x = 0.22 - 0.44 * a.k
-    a.indicator.visible = a.on
+    a.indicator.visible = a.on && !outage()
   }
   s.spin *= Math.exp(-dt * 1.13)
   s.earth.rotation.y += s.spin * dt
@@ -5000,8 +5016,14 @@ function updateGranny(h, dt) {
   const heading = travel ? Math.atan2((c - a) * distance, (d - b) * distance) : h.walk ? PI : PI / 2
   const turn = heading - g.rotation.y
   g.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 11))
+  if (game.active && game.seconds < 90 && !travel && !interior.distraction && !game.shake) {
+    g.position.set(2.43, 0, 2.64)
+    g.rotation.y = -Math.PI / 2
+  }
   g.visible = Math.hypot(g.position.x - playerState.x, g.position.z - playerState.z) > 0.385
+  if (game.away || game.patrol || game.stars === 4 || game.event?.type === 'hold') g.visible = false
   h.ringer.intensity = interior.distraction && travel && Math.sin(clock * 14) > 0 ? 2.5 : 0
+  if (game.shake) h.bang = game.shake
   h.bang = Math.max(0, (h.bang || 0) - dt)
   const strike = Math.sin((h.bang * PI * 3) / 1.22) ** 2
   h.poseGranny(dt, clock, h.walk, distance, strike)
@@ -5057,6 +5079,9 @@ function tickHome(dt, elapsed) {
   if (order?.time) {
     order.time = Math.max(0, order.time - step)
     if (!order.time) {
+      game.fast = false
+      game.delivery = true
+      if (!order.quiet) addNoise(24)
       const t = order.rope ? 'Заказ на балконе № 152' : 'Заказ у входной двери № 152'
       say(t, 4000)
       messages.push([!order.rope && playerState.peephole ? 'Глазок' : 'Курьер', t, 1])
@@ -5286,7 +5311,8 @@ function renderFlat(dt) {
     h.screen.color.set(0xaccfff).multiplyScalar(k)
     if (!session.paused) h.screen.map.offset.set((clock * 3.183) % 1, (clock * 5.339) % 1)
   } else {
-    h.speaker.visible = speakerPlaced
+    for (const piece of h.audioSet) piece.visible = !game.wardrobe
+    h.speaker.visible = speakerPlaced && !game.wardrobe
     h.screen.color.set(interior.tvOn ? 0xffffff : 0x11151c)
     if (h.screen.map !== (interior.consoleOn ? h.tvImage : null)) {
       h.screen.map = interior.consoleOn ? h.tvImage : null
@@ -5327,6 +5353,7 @@ function renderFlat(dt) {
               : 'Прихожая'
   $('place').textContent = 'Кв. ' + h.num + '  /  ' + location
   if (!session.paused && !interior.crossing) aimFlat()
+  if (outage()) for (const l of h.lights) l.visible = false
   if (high) comp.render()
   else r.render(h.scene, cam)
 }

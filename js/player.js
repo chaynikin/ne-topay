@@ -1,3 +1,4 @@
+import { game, team, level, addNoise } from './campaign.js'
 import { spawnPoint, $, PI, V, clamp, binds, prefs, keyName } from './config.js'
 import { menu, session, playerState, drawing, interior } from './state.js'
 import { captureKey, say, panel, viewing, toggleMap, sheet, selectSlot, showSheet, closeSheet } from './ui.js'
@@ -198,6 +199,10 @@ function use(doorOnly = false) {
     interior.flatWorld.studio.reachDistance = interior.flatWorld.studio.distance
     sound(198, 0.094, 0.038, 'triangle', 83)
   }
+  const label = $('hint').textContent
+  if (/двер|Открыть|Закрыть|Выйти на площадку/.test(label))
+    addNoise(duck || (prefs.crouch === 'hold' && pressed('crouchKey')) ? 1 : 12)
+  if (game.id === 2 && /шкаф|ящик/i.test(label) && Math.random() < 0.25) addNoise(35)
   session.action()
 }
 
@@ -559,12 +564,21 @@ function updatePlayer(dt) {
   let crouch = duck || (prefs.crouch === 'hold' && pressed('crouchKey')),
     sprint = !crouch && (pressed('sprint') || (mobile && run)),
     speed = 0
-  if (session.started && !session.paused && !interior.crossing && !interior.resting) {
+  if (
+    session.started &&
+    !session.paused &&
+    !interior.crossing &&
+    !interior.resting &&
+    !playerState.detained
+  ) {
     let u = +!!pressed('right') - !!pressed('left') + stick[0],
       v = +!!pressed('back') - !!pressed('forward') + stick[1],
       d = Math.hypot(u, v),
       a = cam.rotation.y
-    speed = (crouch ? 1.16 : sprint ? 4.55 : 2.42) * Math.min(1, d) * (playerState.boost > clock ? 1.12 : 1)
+    speed =
+      (crouch ? 1.16 : sprint ? (game.id === 5 ? 5.85 : 4.55) : 2.42) *
+      Math.min(1, d) *
+      (playerState.boost > clock ? 1.12 : 1)
     if (d) {
       let dist = (speed * dt) / d / 5
       for (let i = 0; i < 5; i++) {
@@ -573,7 +587,14 @@ function updatePlayer(dt) {
       }
       let old = phase
       phase += speed * dt * 4.5
-      if (Math.floor(phase / PI) !== Math.floor(old / PI))
+      if (
+        Math.floor(phase / PI) !== Math.floor(old / PI) &&
+        !crouch &&
+        !(game.id === 5 && (!sprint || level() >= 4))
+      ) {
+        addNoise((sprint ? 8 : 1.25) * (playerState.hush > clock ? 0.45 : 1))
+      }
+      if (Math.floor(phase / PI) !== Math.floor(old / PI) && !(game.id === 5 && (crouch || level() >= 4)))
         tone(
           'steps',
           128,
@@ -584,6 +605,7 @@ function updatePlayer(dt) {
         )
     }
   }
+  playerState.speed = speed
   leak.visible = personal.visible = playerState.entrance === 2
   const nearest = playerState.out
     ? portals.reduce(
@@ -610,6 +632,12 @@ function updatePlayer(dt) {
         : 1.47),
     session.started ? playerState.z : o - 1.26,
   )
+  if (game.jump && !session.paused) {
+    game.jump = Math.max(0, game.jump - dt)
+    cam.position.y += 0.35 * Math.sin((PI * game.jump) / 0.55)
+  }
+  if (game.shake && interior.flatWorld?.num === 152)
+    cam.position.y += 0.028 * game.shake * Math.sin(clock * 59)
   if (interior.resting?.to) restFrame(session.paused ? 0 : dt)
   if (!session.started) cam.rotation.set(-0.018, 0.016, 0)
   cam.fov = session.started ? +$('fov').value + (sprint && speed ? 6 : 0) : innerWidth < innerHeight ? 76 : 68
@@ -728,8 +756,9 @@ function dressSleeves() {
   const [coat, cuff] = { Даня: [0x75452e, 0x38241e], Кирилл: [0x147fc1, 0x15305d] }[wardrobeOwner] || [
     0x323d49, 0x1e252e,
   ]
-  cloth.color.set(coat)
-  rib.color.set(cuff)
+  cloth.color.set(team[game.id]?.[4] ?? coat)
+  rib.color.set(game.id > 1 ? team[game.id][4] : cuff)
+  if (game.id > 1) rib.color.multiplyScalar(0.36)
 }
 
 function forearm(wrist, s) {
@@ -1142,6 +1171,7 @@ function bindControls() {
   })
 
   window.onpointerdown = (ev) => {
+    if (ev.target.closest('#survival,#campaign')) return
     if (
       !session.started ||
       session.paused ||

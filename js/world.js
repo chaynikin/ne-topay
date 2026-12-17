@@ -1,3 +1,4 @@
+import { game, outage, minute } from './campaign.js'
 import { phoneReflection } from './phone.js'
 import { presets, $, PI, V, clamp, rand, roundedPath, auto, buses, prefs } from './config.js'
 import { drawing, session, playerState, audioNodes, mapState, interior } from './state.js'
@@ -590,6 +591,7 @@ function disc(x, y, z, r, depth, m) {
 
 // Shared by the landing and the isolated entrance hall.
 export const keyCylinders = []
+export const entranceHandles = []
 export function door(n, x, z, a, indoor = false) {
   at(x, 0, z, a, () => {
     let m = n % 2 ? brown : black
@@ -646,8 +648,14 @@ export function door(n, x, z, a, indoor = false) {
     }
     disc(0.412, 1.022, 0.159, 0.032, 0.036, brass)
     disc(0.412, 1.022, 0.202, 0.017, 0.074, metal)
-    bar(0.412, 1.022, 0.239, 0.248, 1.022, 0.239, 0.018, brass)
-    oval(0.248, 1.022, 0.239, 0.019, 0.018, 0.018, brass)
+    at(0.412, 1.022, 0.239, 0, () => {
+      bar(0, 0, 0, -0.164, 0, 0, 0.018, brass)
+      oval(-0.164, 0, 0, 0.019, 0.018, 0.018, brass)
+      if (n === 152) {
+        dynamic(drawing.root)
+        entranceHandles.push(drawing.root)
+      }
+    })
     box(0, 0.009, 0.38, 0.94, 0.016, 0.56, brown)
     for (let i = -4; i <= 4; i++) box(i * 0.099, 0.019, 0.38, 0.012, 0.008, 0.51, black)
     spot(0, 0.022, 0.23, 2, 1)
@@ -845,6 +853,8 @@ function atFloor(c, floor) {
 }
 
 function requestFloor(i, passenger) {
+  if (outage()) return
+
   const c = activeLift()
   if (c.mode !== 'idle' || (passenger && (!riding() || playerState.x < 6.94))) return
   c.target = i
@@ -856,11 +866,18 @@ function requestFloor(i, passenger) {
     c.mode = 'opening'
     return
   }
+  if (passenger) game.rides++
   c.mode = 'closing'
 }
 
 function updateCar(dt) {
   let c = activeLift()
+  if (game.stuck) return
+  if (c.rider && game.rides >= 4 && c.mode === 'travel' && c.t > 0.35) {
+    game.stuck = true
+    game.fast = false
+    return
+  }
   if (c.mode === 'closing') {
     c.open = Math.max(0, c.open - dt / 1.06)
     if (!c.open) {
@@ -901,6 +918,7 @@ function drawCar() {
     v = c.open * c.open * (3 - 2 * c.open)
   cabin.position.set(6.34, c.h, o)
   cabin.visible = carLight.visible = !playerState.out && !playerState.shop && session.started
+  if (outage()) carLight.visible = false
   carLight.position.set(7.44, c.h + 2.09, o)
   for (let k = 0; k < 2; k++) {
     const side = 2 * k - 1
@@ -1821,6 +1839,7 @@ function animateShops(dt) {
   spit.rotation.y += dt * 1.15
   for (let g of gates) {
     const open =
+      (g.u !== 0 || playerState.shop || (minute() >= 480 && minute() < 1320)) &&
       !playerState.upstairs &&
       (playerState.out || playerState.shop) &&
       Math.abs(playerState.x + 8) < 2.06 &&

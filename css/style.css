@@ -1426,3 +1426,312 @@ body:has(#touch:not([hidden])) kbd {
     bottom: max(4px, env(safe-area-inset-bottom));
   }
 }
+
+/* Campaign */
+#prologue {
+  margin-top: 10px;
+  border: 0;
+  background: transparent;
+  height: 34px;
+  padding: 0;
+  color: #efdbb6;
+}
+#prologue span {
+  font-size: 11px;
+  color: #9cbecc;
+  text-transform: none;
+  letter-spacing: 1px;
+}
+#campaign {
+  position: fixed;
+  inset: 0;
+  background: #030508ba;
+  display: grid;
+  place-items: center;
+  z-index: 60;
+  padding: 12px;
+  backdrop-filter: blur(5px);
+}
+#campaign[hidden],
+#survival[hidden],
+#medal[hidden],
+#alarm[hidden],
+body:has(:is(#screen, #desk, #atlas.open, #campaign):not([hidden])) #survival {
+  display: none;
+}
+#campaign article,
+#campaign article * {
+  touch-action: pan-y;
+}
+#campaign article {
+  width: min(560px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  background: linear-gradient(135deg, #232527, #131419 72%);
+  border: 1px solid #efe4c438;
+  border-radius: 14px;
+  box-shadow: 0 22px 90px #000b;
+  padding: clamp(15px, 3vw, 29px);
+  box-sizing: border-box;
+}
+#campaign header,
+#campaign footer,
+.row3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#campaign header {
+  justify-content: space-between;
+}
+#campaign small {
+  color: #d8b87f;
+  font: 700 11px Arial;
+  letter-spacing: 2px;
+}
+#campaign h2 {
+  margin: 6px 0 15px;
+  font: 700 clamp(23px, 4vw, 34px) Arial;
+  letter-spacing: -1px;
+}
+#campaign p,
+.statline {
+  color: #c2c2c5;
+  font: 14px/1.55 Arial;
+  margin: 12px 0;
+}
+#campaign button,
+#survival button {
+  height: auto;
+  padding: 11px 12px;
+  text-align: left;
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 1.35;
+  font: 600 14px Arial;
+  border-radius: 8px;
+}
+#campaign .exit {
+  border: none;
+  background: none;
+  font-size: 23px;
+  padding: 0 6px;
+}
+#campaign .squad {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+#campaign .squad button {
+  display: grid;
+  gap: 4px;
+  justify-content: stretch;
+  border-color: #ffffff20;
+  align-content: start;
+}
+#campaign .squad b {
+  font-size: 16px;
+}
+.squad span,
+.squad em {
+  font: 12px/1.28 Arial;
+  color: #d5d5da;
+}
+.squad em {
+  color: #ebad95;
+}
+#campaign .row3 {
+  margin: 8px 0;
+}
+#campaign .row3 button,
+#campaign footer button,
+#campaign .hit {
+  flex: 1;
+  text-align: center;
+}
+#campaign footer {
+  margin-top: 16px;
+}
+#campaign .hit {
+  width: 100%;
+}
+#campaign button.chosen,
+#survival .chosen {
+  background: #184038;
+  border-color: #66d5bd;
+  color: #aaffdf;
+}
+#campaign .bot {
+  background: #35353a;
+  color: #c0c0c3;
+}
+.bubble {
+  border-radius: 12px 12px 12px 2px;
+  background: #25394c;
+  padding: 10px 14px;
+  margin: 6px 14px 0 0;
+  font: 14px/1.45 Arial;
+}
+.bubble b {
+  color: #7ccaff;
+  margin-right: 8px;
+}
+.bubble:nth-of-type(even) {
+  margin-left: 18px;
+  margin-right: 0;
+  background: #1f485e;
+}
+#pulse {
+  height: 26px;
+  background: #080a0c;
+  position: relative;
+  margin: 25px 0;
+  border-radius: 4px;
+}
+#pulse i,
+#pulse b {
+  position: absolute;
+  height: 100%;
+  background: #288669;
+}
+#pulse b {
+  width: 5px;
+  top: -4px;
+  height: 34px;
+  background: white;
+}
+#survival {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 5px;
+  z-index: 4;
+  align-items: start;
+}
+#survival button {
+  background: #0c0e12e3;
+  color: #f7ecd6;
+  font-size: 11px;
+  padding: 8px;
+  border-color: #d6c7ac35;
+  white-space: nowrap;
+}
+#survival #squadKey {
+  min-width: 260px;
+  display: block;
+}
+#meters {
+  display: flex;
+  gap: 4px;
+  margin: 5px 0;
+}
+#meters span {
+  flex: auto;
+  padding-bottom: 4px;
+  background: linear-gradient(to right, var(--bar) var(--pct), #37383d var(--pct)) bottom/100% 3px no-repeat;
+}
+#stars {
+  color: #e7b866;
+}
+#squadKey strong {
+  float: right;
+}
+#speedup:disabled {
+  opacity: 0.54;
+}
+#alarm,
+#medal {
+  position: fixed;
+  text-align: center;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #501e19ed;
+  padding: 10px;
+  color: #fff0d6;
+  font: 600 13px/1.35 Arial;
+  border-radius: 6px;
+  width: min(380px, 82vw);
+  top: 77px;
+}
+#medal {
+  top: auto;
+  bottom: 22%;
+  background: #241f16f5;
+  border: 1px solid #d9b673;
+  color: #f4d086;
+  z-index: 22;
+  pointer-events: none;
+}
+@media (max-width: 930px) {
+  #survival {
+    top: 6px;
+    transform: translateX(-50%) scale(0.86);
+    transform-origin: top;
+  }
+  #place {
+    max-width: 21vw;
+    font-size: 9px;
+  }
+}
+@media (max-width: 610px) {
+  #survival {
+    top: 69px;
+  }
+  #place {
+    max-width: 62vw;
+  }
+  #radar.outside {
+    width: 58px;
+    height: 58px;
+    top: 6px;
+  }
+  #campaign .squad button {
+    font-size: 12px;
+    padding: 9px;
+  }
+  #prologue {
+    margin-top: 4px;
+  }
+}
+@media (max-height: 500px) {
+  #survival {
+    transform: translateX(-50%) scale(0.78);
+    top: 4px;
+  }
+  #prologue {
+    margin: 0;
+    height: 24px;
+  }
+  #cover nav {
+    margin-top: 4%;
+  }
+}
+@media (max-height: 710px) {
+  #campaign article {
+    padding: 14px 18px;
+    max-height: 96dvh;
+  }
+  #campaign h2 {
+    margin: 3px 0 8px;
+    font-size: 24px;
+  }
+  #campaign p {
+    margin: 7px 0;
+    font-size: 13px;
+  }
+  #campaign .squad button {
+    padding: 8px;
+    gap: 2px;
+  }
+  #campaign footer {
+    margin-top: 8px;
+  }
+}
+@media (max-width: 420px) {
+  #survival {
+    transform: translateX(-50%) scale(0.8);
+  }
+}

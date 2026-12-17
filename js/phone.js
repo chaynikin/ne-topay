@@ -1,3 +1,5 @@
+import { game, price, minute, night } from './campaign.js'
+import { cameraWidget } from './actors.js'
 import { handset } from './handset.js'
 import { interior, playerState as player } from './state.js'
 import { cam, uiTone } from './main.js'
@@ -204,6 +206,7 @@ function desktop(time, day) {
       app = i
     })
   })
+  if (player.peephole) cameraWidget(c)
   button('Убрать телефон', 68, 691, 254, 54, '#ffffff21', api.close)
 }
 function deliveryStatus() {
@@ -245,7 +248,7 @@ function store() {
   const { color, accent, tag } = shops[app],
     cart = carts[app]
   const food = Object.keys(cart).flatMap((id) => Array(cart[id]).fill(id))
-  const total = food.reduce((n, k) => n + catalog[k].price, 0)
+  const total = food.reduce((n, k) => n + price(k, catalog[k]), 0)
   const delivery = api.order
   const list = Object.keys(catalog).filter((k) => catalog[k].shop === app && (!checkout || cart[k]))
   text(checkout ? 'Корзина' : tag, 20, 139, 23, ink, 800)
@@ -287,11 +290,11 @@ function store() {
     text(item.name, x, y + (checkout ? 24 : row / 2 - 15), 18, ink, 700, 'left', checkout ? 169 : 173)
     if (!checkout) text(item.note, x, y + row / 2 + 12, 15, muted, 500, 'left', 166)
     if (!cart[id] && !checkout) {
-      button(item.price + ' ₽  +', 260, y + row / 2 - 24, 108, 44, accent, () => {
+      button(price(id, item) + ' ₽  +', 260, y + row / 2 - 24, 108, 44, accent, () => {
         cart[id] = 1
       })
     } else {
-      if (checkout) text(item.price * cart[id] + ' ₽', 245, y + 25, 15, muted, 600, 'right')
+      if (checkout) text(price(id, item) * cart[id] + ' ₽', 245, y + 25, 15, muted, 600, 'right')
       button(
         '−',
         253,
@@ -350,6 +353,14 @@ function store() {
   button(label, 16, 677, 358, 62, food.length || delivery ? color : '#94a1b0', () => {
     if (delivery || !checkout) {
       if (delivery || food.length) checkout = true
+      return
+    }
+    if (app < 2 && rope && !night()) {
+      notice = 'Верёвка доступна с 20:00'
+      return
+    }
+    if (game.id !== 0) {
+      notice = 'Заказы оформляет только Даня'
       return
     }
     if (total > interior.balance) {
@@ -455,7 +466,7 @@ function paint(minute) {
   c.beginPath()
   c.roundRect(0, 0, 390, 800, 48)
   c.clip()
-  if (app < 0) desktop(time, 1 + Math.floor(minute / 1440))
+  if (app < 0) desktop(time, game.day)
   else {
     const { name, color, accent } = shops[app]
     box(0, 0, 390, 800, 0, app === 2 ? '#101b2c' : '#f1f4f8')
@@ -476,7 +487,7 @@ function paint(minute) {
   sheen.addColorStop(1, '#b1ceff0a')
   box(0, 0, 390, 800, 0, sheen)
   for (let j = 0; j < 4; j++) box(260 + j * 5, 31 - j * 3, 3, 4 + j * 3, 1, white)
-  text('5G   ' + Math.max(1, 92 - Math.floor(now / 180)) + '%', 288, 26, 15, white, 700)
+  text('5G   ' + Math.max(0, Math.ceil(game.phone)) + '%', 288, 26, 15, white, 700)
   box(127, 778, 136, 6, 3, app < 0 || app === 2 ? white : ink)
   hit(0, 751, 390, 49, app < 0 ? api.close : home)
   c.restore()
@@ -529,9 +540,12 @@ export function updatePhone(dt, clock) {
     const msg = api.messages[seen++]
     if (msg[0] !== 'Вы') unread[thread(msg)]++
   }
-  const minute = 21 * 60 + Math.floor(now / 10)
+  const currentMinute = minute()
   const key = [
-    minute,
+    currentMinute,
+    player.peephole && app < 0 ? Math.floor(now * 4) : 0,
+    Math.ceil(game.phone),
+    game.sale,
     api.messages.length,
     Math.ceil(api.order?.time ?? -1),
     interior.balance,
@@ -539,7 +553,7 @@ export function updatePhone(dt, clock) {
     !!interior.distraction,
   ].join('/')
   if (key !== stamp) {
-    paint(minute)
+    paint(currentMinute)
     stamp = key
   }
 }

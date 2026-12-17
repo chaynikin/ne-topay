@@ -1,3 +1,4 @@
+import { game, night } from './campaign.js'
 import { T } from './vendor/three.js'
 
 const faces = new Map()
@@ -45,6 +46,7 @@ function loadFace(file) {
 // Captured facing -X over the Zvezdnaya stop on the street side of #22. Each window looks
 // through the same five faces. The sixth direction is behind solid walls.
 export function streetView(scene, apartment) {
+  const skies = []
   const view = new T.Group()
   const plane = new T.PlaneGeometry(60, 60)
   const turn = Math.PI / 2
@@ -66,6 +68,7 @@ export function streetView(scene, apartment) {
     face.position.set(x, y, z)
     face.rotation.set(pitch, yaw, 0)
     view.add(face)
+    skies.push(face)
   }
   view.position.set(8.88, 1.58, 0)
   scene.add(view)
@@ -122,6 +125,8 @@ export function streetView(scene, apartment) {
       maps.forEach((map) => map.quality(level))
     },
     update(camera, time, level) {
+      for (const face of skies)
+        face.material.color.setScalar(night() ? 0.27 : game.weather === 'Туман' ? 0.68 : 1)
       // A distant panorama tracks the eye, retaining a little parallax.
       view.position.set(8.88 + (camera.position.x - 8.88) * 0.82, 1.58, camera.position.z * 0.9)
       // Skip all moving meshes behind the player and behind the wet-room walls.
