@@ -2367,7 +2367,9 @@ function makeFlat(num) {
     )
     satinWhite.roughness = 0.49
     satinWhite.userData.finish = true
-    obj(top, satinWhite, left, 0.94, north).rotation.x = PI / 2
+    const tabletop = obj(top, satinWhite, left, 0.94, north)
+    tabletop.rotation.x = PI / 2
+    studio.diningSurface = new V(tx, tabletop.position.y + bevel, north + depth / 2)
     // Keep the supports outside all four seat paths.
     for (const [x, z] of [
       [left + 0.12, north + 0.12],
@@ -3956,20 +3958,23 @@ function makeFlat(num) {
         porcelain,
       )
       rim(0, 0.031, 0, 0.144, 0.003, old ? brass : 0x458278).rotation.x = PI / 2
+      // The plate foot starts 2 mm above the origin, the utensil handles at 4 mm.
+      const lift = old ? 0.013 : 0.011
       for (let a of [-1, 1]) {
-        bar(0.208 * a, 0.011, 0.104, 0.208 * a, 0.012, -0.065, 0.007, metal)
-        if (a > 0) oval(0.208, 0.013, -0.091, 0.024, 0.007, 0.043, metal)
+        bar(0.208 * a, lift - 0.002, 0.104, 0.208 * a, lift - 0.001, -0.065, 0.007, metal)
+        if (a > 0) oval(0.208, lift, -0.091, 0.024, 0.007, 0.043, metal)
         else
           for (let i = -1; i <= 1; i++)
-            bar(-0.208, 0.013, -0.057, -0.208 + i * 0.012, 0.013, -0.123, 0.003, metal)
+            bar(-0.208, lift, -0.057, -0.208 + i * 0.012, lift, -0.123, 0.003, metal)
       }
     })
   }
   drawing.root = zones.kitchen
   detail(1, () => {
     if (!old) {
-      mug(4.97, 0.953, 0.78, 0x396562)
-      setting(4.68, 0.953, 0.89, -PI / 2)
+      const { x, y, z } = studio.diningSurface
+      mug(x - 0.135, y, z - 0.7, 0x396562)
+      setting(x - 0.425, y - 0.002, z - 0.59, -PI / 2)
       outlet(2.236, 1.296, 6.163, PI)
       // Rail under the range hood, away from the opening oven door.
       bar(0.167, 1.503, 2.548, 0.167, 1.503, 3.282, 0.013, metal)
@@ -3986,12 +3991,15 @@ function makeFlat(num) {
   })
   detail(2, () => {
     if (!old) {
-      setting(5.09, 0.953, 2.14, 0)
-      mug(5.42, 0.953, 2.09, 0xb66643)
+      const { x, y, z } = studio.diningSurface
+      setting(x - 0.015, y - 0.002, z + 0.66, 0)
+      mug(x + 0.315, y, z + 0.61, 0xb66643)
+      const bowlX = x + 0.125,
+        bowlZ = z - 0.12
       vessel(
-        5.23,
-        0.953,
-        1.36,
+        bowlX,
+        y,
+        bowlZ,
         [
           [0.088, 0],
           [0.168, 0.116],
@@ -4003,9 +4011,9 @@ function makeFlat(num) {
       )
       for (let j = 0; j < 4; j++)
         oval(
-          5.23 + 0.073 * Math.cos(j * 2),
-          1.069 + 0.013 * j,
-          1.36 + 0.067 * Math.sin(j * 2),
+          bowlX + 0.073 * Math.cos(j * 2),
+          y + 0.116 + 0.013 * j,
+          bowlZ + 0.067 * Math.sin(j * 2),
           0.071,
           0.069,
           0.073,
