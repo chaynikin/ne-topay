@@ -1134,12 +1134,17 @@ function bindControls() {
         toggleMap()
         return
       }
-      if (code === 'AltLeft' && document.pointerLockElement) {
-        ev.preventDefault()
-        session.freeCursor = true
-        controls.unlock()
-        return
-      }
+    }
+    // The diary HUD button is also available inside apartments.
+    if (
+      code === 'AltLeft' &&
+      document.pointerLockElement &&
+      (game.active || (playerState.out && !playerState.shop))
+    ) {
+      ev.preventDefault()
+      session.freeCursor = true
+      controls.unlock()
+      return
     }
     if (!riding() && /^Digit[1-5]$/.test(code)) {
       selectSlot(+code.slice(-1) - 1)
