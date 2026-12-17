@@ -1735,3 +1735,291 @@ body:has(:is(#screen, #desk, #atlas.open, #campaign):not([hidden])) #survival {
     transform: translateX(-50%) scale(0.8);
   }
 }
+
+/* Field notes and the shared apartment lobby */
+#online {
+  margin-top: 12px;
+  width: 100%;
+  max-width: 410px;
+  height: 42px;
+  background: #161d1fe6;
+  color: #f4e4c3;
+  font-size: clamp(10px, 1.2vw, 13px);
+}
+dialog {
+  width: min(94vw, 510px);
+  max-height: 94dvh;
+  overflow: auto;
+  background: linear-gradient(135deg, #222727, #101112 80%);
+  color: #f6efe0;
+  border: 1px solid #615747;
+  padding: clamp(14px, 3vw, 30px);
+  border-radius: 10px;
+  box-shadow: 0 26px 90px #000b;
+  font-size: 15px;
+  color-scheme: dark;
+}
+dialog,
+dialog * {
+  touch-action: pan-y;
+}
+dialog::backdrop {
+  background: #040608ba;
+  backdrop-filter: blur(5px);
+}
+dialog header,
+dialog .row,
+#joinForm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+dialog h2 {
+  margin: 7px 0 0;
+  font:
+    bold clamp(23px, 4vw, 34px) Georgia,
+    serif;
+}
+dialog small {
+  font-size: 11px;
+  color: #ceb48a;
+}
+dialog header {
+  margin-bottom: 15px;
+}
+dialog button,
+dialog select {
+  letter-spacing: 0.025em;
+  text-transform: none;
+  min-height: 40px;
+  height: auto;
+  padding: 9px 14px;
+}
+dialog button[hidden],
+dialog [hidden] {
+  display: none;
+}
+dialog header button {
+  font-size: 21px;
+}
+dialog input:not([type='checkbox']) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #ffffff3a;
+  background: #090b0ba1;
+  padding: 11px 14px;
+  color: white;
+  font-size: 16px;
+  user-select: text;
+  touch-action: manipulation;
+  border-radius: 5px;
+}
+dialog input:focus {
+  outline: 1px solid #e2b773;
+}
+dialog p {
+  line-height: 1.5;
+  margin: 10px 0;
+  color: #c8c5bb;
+}
+dialog button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+#handbook {
+  width: min(96vw, 940px);
+  height: min(92dvh, 700px);
+}
+#handbook[open] {
+  display: flex;
+  flex-direction: column;
+}
+#handbook section {
+  display: grid;
+  grid-template-columns: 26% 1fr;
+  gap: 16px;
+  margin-top: 14px;
+  min-height: 0;
+  flex: 1;
+}
+#bookTabs,
+#entries {
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+#bookTabs button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: #d5c8b5;
+  margin-bottom: 4px;
+  line-height: 1.4;
+}
+#bookTabs button:hover {
+  background: #ffffff0c;
+}
+#bookTabs button[aria-pressed='true'] {
+  background: #b5432e;
+  color: #fff6e7;
+}
+#entries {
+  background:
+    repeating-linear-gradient(#0000 0 25px, #74522810 25px 26px),
+    linear-gradient(110deg, #e2cfaa, #f5ead3 22%, #e6d6b7);
+  color: #37291e;
+  border-radius: 3px 9px 9px 3px;
+  padding: 5px clamp(14px, 3vw, 32px) 18px;
+  box-shadow: inset 5px 0 15px #4b310c24;
+}
+
+#entries h3 {
+  font:
+    bold 20px Georgia,
+    serif;
+  margin: 4px 0 8px;
+  color: #742b1f;
+}
+#entries p {
+  font:
+    16px/1.6 Georgia,
+    serif;
+  color: inherit;
+  margin: 0;
+}
+#entries button {
+  float: right;
+  min-height: 34px;
+  padding: 0 6px;
+  background: none;
+  color: #862d1d;
+  border: 0;
+  font-size: 25px;
+}
+#connect input,
+#compose input {
+  margin: 8px 0 12px;
+}
+#connect > button,
+#compose form > button,
+#copyLink {
+  width: 100%;
+  margin-bottom: 8px;
+}
+#inviteCode {
+  text-transform: uppercase;
+}
+#inviteCode::placeholder {
+  text-transform: none;
+}
+#netStatus {
+  display: block;
+  margin-top: 12px;
+  color: #f3ce95;
+  line-height: 1.4;
+}
+#roster {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 12px 0;
+}
+#roster button {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+#roster span {
+  font-weight: 400;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  color: #b8cecc;
+}
+#roster .mySeat {
+  opacity: 1;
+  border-color: #dcb777;
+  background: #72573460;
+}
+#seats .row {
+  margin-top: 12px;
+}
+#compose header {
+  color: #86d5ff;
+}
+#compose form > button {
+  background: #195ca2;
+}
+@media (max-width: 670px), (max-height: 500px) {
+  #handbook section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 7px;
+  }
+  #bookTabs {
+    display: flex;
+    flex-shrink: 0;
+    gap: 4px;
+    touch-action: pan-x;
+  }
+  #bookTabs button {
+    white-space: nowrap;
+    touch-action: pan-x;
+    width: auto;
+    font-size: 12px;
+    padding: 7px;
+  }
+  #entries {
+    flex: 1;
+  }
+  #entries p {
+    font-size: 15px;
+  }
+  #online {
+    height: 32px;
+    margin-top: 6px;
+    padding: 0 5px;
+  }
+  #handbook header {
+    margin-bottom: 6px;
+  }
+  #handbook h2 {
+    font-size: 20px;
+    margin: 0;
+  }
+  #handbook small {
+    display: none;
+  }
+}
+#entries article {
+  padding: 16px 0 12px;
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  backdrop-filter: none;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  border-bottom: 1px solid #7d59394a;
+}
+#connect label {
+  display: block;
+}
+#seats input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+}
+@media (min-width: 611px) and (max-width: 820px) {
+  #shortcuts {
+    top: 66px;
+  }
+}

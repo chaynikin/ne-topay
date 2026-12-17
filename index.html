@@ -32,6 +32,7 @@
             <svg><use href="#cog" /></svg>Настройки
           </button>
         </nav>
+        <button id="online">Кооператив (до 6 игроков)</button>
         <button id="prologue">Предыстория <span> / kokogram ↗</span></button>
         <div class="grade" id="quick">
           <span>Графика</span>
@@ -69,6 +70,9 @@
     </div>
     <div id="kit" hidden>
       <div id="shortcuts">
+        <button id="bookKey" title="Дневник · J" aria-label="Дневник">
+          <svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg><kbd>J</kbd>
+        </button>
         <button id="bagKey" aria-label="Рюкзак" title="Рюкзак · Tab">
           <svg viewBox="0 0 24 24">
             <path
@@ -91,6 +95,36 @@
       <div id="alarm" hidden></div>
     </div>
     <aside id="medal" hidden></aside>
+    <dialog id="handbook" aria-labelledby="diaryTitle">
+      <header><div><small id="bookDate"></small><h2 id="diaryTitle">Дневник выживания</h2></div><form method="dialog"><button aria-label="Закрыть">×</button></form></header>
+      <input id="findNote" type="search" aria-label="Поиск по справочнику" placeholder="Поиск по всем записям…" />
+      <section><div id="bookTabs"></div><div id="entries"></div></section>
+    </dialog>
+    <dialog id="network" aria-labelledby="lobbyTitle">
+      <header><div><small>Звёздная, 22   /   По сети</small><h2 id="lobbyTitle">Кооператив</h2></div><form method="dialog"><button aria-label="Выйти из комнаты">×</button></form></header>
+      <section id="connect">
+        <label>Как тебя зовут?<input id="nickname" maxlength="16" placeholder="Никнейм" autocomplete="nickname" /></label>
+        <button class="red" id="createRoom">Создать комнату</button>
+        <form id="joinForm"><input id="inviteCode" aria-label="Код комнаты" placeholder="Код из 5 знаков" maxlength="5" autocapitalize="characters" required /><button>Войти</button></form>
+        <p>До шести друзей. Подключение напрямую через PeerJS. Отправляй код только знакомым.</p>
+      </section>
+      <section id="seats" hidden>
+        <button id="copyLink">Скопировать ссылку-приглашение</button>
+        <input id="shareLink" readonly hidden aria-label="Ссылка на комнату" />
+        <div id="roster"></div>
+        <div class="row">
+          <label><input type="checkbox" id="fillBots" checked /> Боты</label>
+          <select id="netPace" aria-label="Длина суток"><option value="1">Сутки · 5 мин</option><option value="2">Сутки · 2½ мин</option></select>
+        </div>
+        <div class="row"><button id="readyUp">Готов</button><button class="red" id="beginRoom">Начать игру</button></div>
+      </section>
+      <output id="netStatus" aria-live="polite"></output>
+    </dialog>
+    <dialog id="compose" aria-label="Чат пацанов">
+      <form id="sendText"><header><b>kokogram · Кв. 152</b><button type="button" id="cancelText" aria-label="Отменить">×</button></header>
+      <input id="chatText" placeholder="Написать друзьям…" maxlength="120" aria-label="Сообщение" required />
+      <button>Отправить</button></form>
+    </dialog>
     <div id="campaign" role="dialog" aria-modal="true" hidden></div>
     <div id="desk" hidden>
       <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></section>

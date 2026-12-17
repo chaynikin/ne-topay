@@ -1,3 +1,6 @@
+import { room, post } from './coop.js'
+import { openBook } from './handbook.js'
+import { $ } from './config.js'
 import { game, price, minute, night } from './campaign.js'
 import { cameraWidget } from './actors.js'
 import { handset } from './handset.js'
@@ -207,6 +210,7 @@ function desktop(time, day) {
     })
   })
   if (player.peephole) cameraWidget(c)
+  button('Дневник выживания', 68, 646, 254, 39, '#775639', openBook)
   button('Убрать телефон', 68, 691, 254, 54, '#ffffff21', api.close)
 }
 function deliveryStatus() {
@@ -421,7 +425,7 @@ function messenger() {
       x = me ? 57 : 14
     const lines = ['']
     c.font = '17px Arial'
-    for (const word of msg.split(' ')) {
+    for (const word of msg.match(/\S{1,22}/gu) || []) {
       if (c.measureText(lines.at(-1) + ' ' + word).width > 284) lines.push(word)
       else lines[lines.length - 1] = (lines.at(-1) + ' ' + word).trim()
     }
@@ -431,6 +435,14 @@ function messenger() {
     box(x, y, 319, h - 7, 17, me ? '#245993' : '#203247')
     text(name, x + 15, y + 18, 15, '#99deff', 700)
     lines.forEach((l, i) => text(l, x + 15, y + 43 + i * 22, 17))
+  }
+  if (chat === 0 && room.live) {
+    button('Написать в чат…', 17, 606, 356, 57, '#237eb4', () => {
+      $('compose').showModal()
+      $('chatText').focus()
+    })
+    button('Тише! Бабушка услышит', 17, 672, 356, 57, '#154b72', () => post('Тише! Бабушка услышит'))
+    return
   }
   const options = [
     ['Заказываем пиццу?', 'Тише! Бабушка услышит'],
@@ -529,7 +541,7 @@ export function updatePhone(dt, clock) {
   player.phoneLift = progress
   model.update(progress, clock)
   if (!progress) return
-  if (now >= nextMessage || (pending && now >= pending.time)) {
+  if ((!room.live && now >= nextMessage) || (pending && now >= pending.time)) {
     const reply = pending && now >= pending.time
     const m = reply ? pending.message : squad[sender++ % squad.length]
     if (reply) pending = null

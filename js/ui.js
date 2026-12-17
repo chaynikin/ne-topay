@@ -1,3 +1,4 @@
+import { room as network } from './coop.js'
 import { game, favourite, combo, night, price, outage, eat } from './campaign.js'
 import { initPhone, tapPhone, catalog, shops, useItem } from './phone.js'
 import {
@@ -143,7 +144,7 @@ function refreshKeys() {
     $(button).querySelector('kbd').textContent = text
     $(button).title = binds[id][0] + ' · ' + text
   }
-  $('help').textContent = 'Осмотр — движение мышью или пальцем. Слоты — 1–5. Карта — M. Пауза — Esc.'
+  $('help').textContent = 'J — дневник. Q — команда. T — ускорение. Слоты — 1–5. Карта — M. Пауза — Esc.'
 }
 
 function reflectMute(id) {
@@ -803,7 +804,7 @@ function bindMenu() {
     playerState.floor = playerState.landing = 6
     playerState.y = 16.5
     playerState.out = playerState.shop = playerState.upstairs = false
-    for (let c of cars) Object.assign(c, { mode: 'idle', h: 0, open: 0, rider: false })
+    if (!network.live) for (let c of cars) Object.assign(c, { mode: 'idle', h: 0, open: 0, rider: false })
     cam.rotation.set(-0.06, 1.08, 0)
     play()
   }
@@ -1071,4 +1072,8 @@ export {
   populateSettings,
   bindMenu,
   inventory,
+}
+
+export function setSpeaker(value) {
+  speakerOn = value
 }

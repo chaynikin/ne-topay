@@ -1,3 +1,5 @@
+import { room as network, occupied } from './coop.js'
+import { zone } from './sync.js'
 import { T } from './vendor/three.js'
 import { game as g, team, level, night, outage } from './campaign.js'
 import { playerState as p, interior as h, session } from './state.js'
@@ -165,13 +167,102 @@ function init() {
     }),
   }
 }
+// Attach nameplate and equipment once to the same actor seen in the elevator mirrors.
+function outfit(actor, name) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 384
+  canvas.height = 72
+  const c = canvas.getContext('2d')
+  c.fillStyle = '#111823de'
+  c.beginPath()
+  c.roundRect(0, 0, 384, 72, 26)
+  c.fill()
+  c.font = 'bold 34px Arial'
+  c.fillStyle = '#fff1d3'
+  c.textAlign = 'center'
+  c.fillText(name, 192, 48, 350)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  const tag = new T.Sprite(
+    new T.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }),
+  )
+  tag.position.y = 2.03
+  tag.scale.set(1.02, 0.19, 1)
+  const gear = new T.Group()
+  gear.position.set(-0.211, 0.87, 0.18)
+  const phone = new T.Mesh(
+    new T.BoxGeometry(0.092, 0.183, 0.022),
+    new T.MeshStandardMaterial({ color: 0x22222c }),
+  )
+  phone.rotation.x = -0.4
+  phone.position.y = 0.052
+  const glass = new T.Mesh(new T.PlaneGeometry(0.08, 0.161), new T.MeshBasicMaterial({ color: 0x7bb3eb }))
+  glass.rotation.y = Math.PI
+  glass.position.z = -0.012
+  phone.add(glass)
+  const torch = new T.Mesh(
+    new T.CylinderGeometry(0.039, 0.024, 0.215, 12),
+    new T.MeshStandardMaterial({ color: 0x292832 }),
+  )
+  torch.rotation.x = Math.PI / 2
+  const beam = new T.Mesh(
+    new T.CylinderGeometry(0.03, 0.75, 3.4, 20, 1, true),
+    new T.MeshBasicMaterial({
+      color: 0xffefbf,
+      transparent: true,
+      opacity: 0.1,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+    }),
+  )
+  beam.rotation.z = Math.PI
+  beam.position.y = 1.81
+  const lens = new T.Mesh(new T.SphereGeometry(0.036, 10, 6), new T.MeshBasicMaterial({ color: 0xfff5cb }))
+  lens.position.y = 0.107
+  torch.add(beam, lens)
+  gear.add(phone, torch)
+  actor.add(tag, gear)
+  return { tag, gear, phone, torch, beam, lens }
+}
+function drawFriends(dt, flat) {
+  if (!network.live) return
+  const here = zone()
+  for (const player of network.players) {
+    if (player.id === network.me) continue
+    const v = network.poses.get(player.id)
+    const a = actors.standing[player.role]
+    if (!v || v.zone !== here || Math.hypot(v.x - p.x, v.y - p.y, v.z - p.z) < 0.36) continue
+    const kit = (a.userData.equipment ??= outfit(a, player.name))
+    const alpha = 1 - Math.exp(-17 * dt)
+    const step = v.moving ? Math.sin(clock * (v.run ? 16 : 10)) : 0
+    const root = flat?.scene || scene
+    if (a.parent !== root || a.position.distanceToSquared(v) > 9) put(root, a, v.x, v.y, v.z, v.yaw + Math.PI)
+    a.visible = true
+    a.position.lerp(v, alpha)
+    a.position.y += step * 0.025 * alpha
+    const turn = v.yaw + Math.PI - a.rotation.y
+    a.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha
+    a.rotation.z = step * (v.run ? 0.055 : 0.025)
+    a.scale.y += ((v.crouch ? 0.68 : 1) - a.scale.y) * alpha
+    kit.gear.rotation.x = -v.pitch
+    kit.phone.visible = v.item === 'phone'
+    kit.torch.visible = v.item === 'flashlight'
+    kit.beam.visible = kit.lens.visible = !!v.beam
+  }
+}
 function drawSquad(room) {
   const { standing, seated } = actors
   for (let i = 0; i < 6; i++) {
     const a = standing[i],
       b = seated[i]
     a.visible = b.visible = false
-    if (i === g.id || g.hidden) continue
+    if (network.live && occupied(i)) continue
+    if (a.userData.equipment) {
+      a.userData.equipment.tag.visible = a.userData.equipment.gear.visible = false
+      a.scale.y = 1
+      a.rotation.z = 0
+    }
+    if (i === g.id || g.hidden || (network.live && !network.bots)) continue
     if (g.escort === i && !room) {
       const inCab = riding()
       const yaw = cam.rotation.y
@@ -313,6 +404,7 @@ export function drawActors(dt) {
   for (const m of actors.all) m.visible = false
   const room = h.flatWorld
   drawSquad(room)
+  drawFriends(dt, room)
   granny(dt, room)
   if (room) {
     apartmentWeather(room)

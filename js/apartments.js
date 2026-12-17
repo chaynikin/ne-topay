@@ -1,3 +1,4 @@
+import { room as network } from './coop.js'
 import { game, outage, addNoise } from './campaign.js'
 import { hoist } from './gameplay.js'
 import { buildGranny } from './granny.js'
@@ -4748,6 +4749,16 @@ function transition(num, rope = false) {
         comp.passes[0].scene = interior.flatWorld.scene
         playerState.x = rope ? 9.741 : 4.57
         playerState.z = rope ? -1.269 : 11.241
+        if (network.live && !rope && num === 152 && !playerState.spawnedOnline) {
+          playerState.spawnedOnline = true
+          const seat = network.players.findIndex((user) => user.id === network.me)
+          const x = 4.57 + (seat % 3 === 1 ? -0.71 : seat % 3 === 2 ? 0.71 : 0),
+            z = 11.241 - Math.floor(seat / 3) * 0.92
+          if (flatClear(x, z)) {
+            playerState.x = x
+            playerState.z = z
+          }
+        }
         playerState.y = 0
         playerState.floor = playerState.landing = num === 152 ? 6 : 5
         cam.rotation.set(-0.106, rope ? PI : -0.234, 0)
@@ -5076,7 +5087,7 @@ function tickHome(dt, elapsed) {
   slideChairs(dt)
   advanceLocks(dt)
   const step = Math.min(elapsed, 0.5)
-  if (order?.time) {
+  if ((!network.live || network.host) && order?.time) {
     order.time = Math.max(0, order.time - step)
     if (!order.time) {
       game.fast = false
@@ -5091,7 +5102,7 @@ function tickHome(dt, elapsed) {
       }
     }
   }
-  if (interior.distraction) {
+  if ((!network.live || network.host) && interior.distraction) {
     const before = interior.distraction
     interior.distraction = Math.max(0, interior.distraction - step)
     if (interior.distraction > 27 && Math.floor(before * 2) !== Math.floor(interior.distraction * 2))

@@ -605,6 +605,8 @@ function updatePlayer(dt) {
         )
     }
   }
+  playerState.crouching = crouch
+  playerState.sprinting = !!(sprint && speed)
   playerState.speed = speed
   leak.visible = personal.visible = playerState.entrance === 2
   const nearest = playerState.out

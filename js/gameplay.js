@@ -1,3 +1,7 @@
+import { room, mine, occupied, participating, vote, votes } from './coop.js'
+import { bindRoom } from './lobby.js'
+import { syncSpeed, failedTask } from './sync.js'
+import { notes, bindBook } from './handbook.js'
 import {
   game as g,
   team,
@@ -41,6 +45,11 @@ import {
   restoreOrder,
 } from './ui.js'
 import { catalog } from './phone.js'
+const remote = (fn) =>
+  room.live &&
+  room.players.some(
+    (player) => player !== mine() && room.poses.has(player.id) && fn(room.poses.get(player.id), player.role),
+  )
 const home = () => h.flatWorld?.num === 152
 const stairs = () => onStairs(p, h)
 const near = (x, z, r) => Math.hypot(p.x - x, p.z - z) < r
@@ -79,7 +88,7 @@ function paid(n) {
   info('Получено ' + n + ' ₽')
 }
 function switchTo(i) {
-  if (!g.selected.includes(i)) return
+  if (!g.selected.includes(i) || (room.live && i !== mine().role)) return
   g.id = i
   p.character = team[i][0]
   if (i !== 0) spendSlot(bag, 'key152')
@@ -104,7 +113,7 @@ function checkpoint() {
     hidden: 0,
     wardrobe: false,
   }
-  const saved = write(saveKey, {
+  const saved = write(room.live ? 'zvezda.coop.checkpoint' : saveKey, {
     data,
     bag,
     fridge,
@@ -119,7 +128,17 @@ function checkpoint() {
   info(saved ? 'Контрольная точка · квартира 152' : 'Сохранение недоступно')
 }
 function launch(saved) {
-  Object.assign(g, saved?.data || fresh([...selection], pace, mode))
+  Object.assign(
+    g,
+    room.live
+      ? fresh(
+          room.players.map((p) => p.role),
+          room.pace,
+          'normal',
+        )
+      : saved?.data || fresh([...selection], pace, mode),
+  )
+  if (room.live) g.id = mine().role
   g.hudAt = 0
   if (saved) {
     for (const [dest, src] of [
@@ -139,11 +158,12 @@ function launch(saved) {
   play()
   transition(152)
   if (saved) h.locked152 = saved.locked
-  if (!saved) info('100 дней без жалоб. Q · команда, дела рядом и журнал. Не забывай есть!')
+  if (!saved) info('100 дней без жалоб. Q · дела рядом, J · дневник выживания. Не забывай есть!')
   paintHud()
 }
 function finish(reason) {
   if (g.ending) return
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close())
   playingTask = false
   actions = []
   const win = !reason,
@@ -322,7 +342,7 @@ function answer() {
       'Убедить соседа',
       1,
       () => resolved(),
-      () => finish('Сосед позвонил родителям.'),
+      () => (room.live && !room.host ? failedTask() : finish('Сосед позвонил родителям.')),
       level() * 0.045,
     )
   } else {
@@ -387,7 +407,7 @@ function events(dt, sim) {
   if (g.patrol || g.task || g.stuck) return
   if (
     g.day > 1 &&
-    home() &&
+    (home() || remote((q) => q.zone === 152)) &&
     !g.freeze &&
     g.seconds > (g.visitAt || 47) &&
     g.seconds < 100 &&
@@ -405,29 +425,49 @@ function events(dt, sim) {
     g.lastDay.sale = g.day
     info('Пятёрочка · −70% до 22:00 в магазине и приложении!')
   }
-  if (stairs() && !riding() && g.id === 0 && p.x > 1.3 && p.x < 3.8 && g.elapsed > g.nextVisit) {
+  if (
+    ((stairs() && !riding() && g.id === 0 && p.x > 1.3 && p.x < 3.8) ||
+      remote(
+        (q, i) => i === 0 && Number.isInteger(q.zone) && q.zone < 4 && !q.ride && q.x > 1.3 && q.x < 3.8,
+      )) &&
+    g.elapsed > g.nextVisit
+  ) {
     g.nextVisit = g.elapsed + 90
     incident('neighbor', 9, 'Даню узнали', 'Убеди соседа через Q, пока он не позвонил родителям.')
   }
-  if (g.stars === 4 && stairs() && p.landing === 1 && p.x > 3 && !riding() && g.lastDay.camp !== g.day) {
+  const runningPast = remote(
+    (q) => q.zone === 2 && q.floor === 1 && q.x > 3 && !q.ride && q.moving && !q.crouch,
+  )
+  if (
+    g.stars === 4 &&
+    ((stairs() && p.landing === 1 && p.x > 3 && !riding()) || runningPast) &&
+    g.lastDay.camp !== g.day
+  ) {
     g.lastDay.camp = g.day
-    if (p.speed > 1.3 && !g.decoy) escalate()
+    if ((p.speed > 1.3 || runningPast) && !g.decoy) escalate()
     else say('Бабушка у ящиков. Пройди на цыпочках.')
   }
-  if (g.day >= 50 && p.out && !night() && near(16.42, -13, 4) && g.lastDay.bench !== g.day) {
+  if (
+    g.day >= 50 &&
+    !night() &&
+    ((p.out && near(16.42, -13, 4)) ||
+      remote((q) => q.zone === 'street' && Math.hypot(q.x - 16.42, q.z + 13) < 4)) &&
+    g.lastDay.bench !== g.day
+  ) {
     g.lastDay.bench = g.day
     escalate()
   }
 }
 function bots(dt) {
   for (const [i, m] of g.members.entries()) {
+    if (!participating(i)) continue
     m.food = Math.max(0, m.food - dt * (i === 5 ? 0.155 : 0.112))
     m.tilt = clamp(
       m.tilt + dt * (m.food < 22 ? 0.44 : g.elapsed - (m.lastActivity || 0) > 150 ? 0.078 : 0.018),
       0,
       100,
     )
-    if (m.food < 28 && i !== g.id && !outage()) {
+    if (m.food < 28 && i !== g.id && !(room.live && occupied(i)) && !outage()) {
       const n = fridge.findIndex((id) => catalog[id]?.shop <= 1 && !['zephyr', 'sausages'].includes(id))
       if (n >= 0 && g.elapsed >= (g.nextMeal || 0)) {
         eat(fridge.splice(n, 1)[0], i)
@@ -439,6 +479,7 @@ function bots(dt) {
   if (g.elapsed < g.nextBot || g.hidden || g.freeze) return
   g.nextBot = g.elapsed + 43 + Math.random() * 52
   const index = Math.floor(Math.random() * 6)
+  if (room.live && (!room.bots || occupied(index))) return
   const m = g.members[index]
   if (m.tilt >= 70) {
     if (index === 4 && level(4) === 5) return
@@ -455,8 +496,26 @@ function bots(dt) {
   }
 }
 export function frameGame(elapsed) {
-  if (!g.active || g.ending || h.crossing || (s.paused && !sheet && !playingTask)) return
+  if (!g.active || g.ending || (!room.live && (h.crossing || (s.paused && !sheet && !playingTask)))) return
   const dt = Math.min(0.5, elapsed)
+  if (sheet === 'phone') {
+    g.phone = clamp(g.phone + (g.wifi ? 1 : g.id === 4 ? -0.09 : -0.18) * dt, 0, 100)
+    if (!g.phone) {
+      $('compose').close()
+      $('handbook').close()
+      closeSheet()
+    }
+  }
+  if (room.live && !room.host) {
+    p.detained = g.event?.type === 'neighbor' && g.id === 0 && g.event.left > 6
+    if (playingTask && g.task) tickTask(dt)
+    if (clock >= g.hudAt) {
+      g.hudAt = clock + 0.16
+      paintHud()
+    }
+    return
+  }
+  syncSpeed()
   if (!fastOK() || order?.time === 0) g.fast = false
   if (g.build) {
     g.build = Math.max(0, g.build - dt)
@@ -521,7 +580,16 @@ export function frameGame(elapsed) {
     info('Час Х · замри на 180 секунд в темноте без фонаря. Движение отменит бонус.')
   }
   if (g.freeze) {
-    if (p.speed || p.torch || g.jump || sheet === 'phone' || !dark() || g.noise > 2) g.freeze = 0
+    if (
+      remote((q) => !q.dark || q.moving || q.beam || q.item === 'phone') ||
+      p.speed ||
+      p.torch ||
+      g.jump ||
+      sheet === 'phone' ||
+      !dark() ||
+      g.noise > 2
+    )
+      g.freeze = 0
     else {
       g.seconds -= delta
       g.freeze -= dt
@@ -540,7 +608,7 @@ export function frameGame(elapsed) {
   }
   if (
     !g.away &&
-    h.flatWorld?.num === 145 &&
+    (h.flatWorld?.num === 145 || remote((q) => q.zone === 145)) &&
     !h.distraction &&
     !g.decoy &&
     g.elapsed > (g.cool.raid || 0) &&
@@ -553,15 +621,16 @@ export function frameGame(elapsed) {
   }
   bots(delta)
   const media = h.tvOn || speakerOn
+  const gamer = g.id === 4 || remote((q, i) => i === 4 && q.zone === 152)
   if (!g.botGame && g.wasBot) {
     h.consoleOn = h.tvOn = false
   }
   g.wasBot = !!g.botGame
   if (media && !outage()) {
     addNoise((speakerOn ? 9 : 6) * sim)
-    raise((h.consoleOn && g.id === 4 ? 0.34 : 0.17) * delta)
+    raise((h.consoleOn && gamer ? 0.34 : 0.17) * delta)
     if (h.consoleOn) g.members[4].lastActivity = g.elapsed
-    if (h.consoleOn && g.id === 4 && level() < 5 && crew().tilt > 55 && Math.random() < dt / 16) {
+    if (h.consoleOn && gamer && level(4) < 5 && g.members[4].tilt > 55 && Math.random() < dt / 16) {
       addNoise(40)
       info('Артемий закричал на весь дом!')
     }
@@ -571,15 +640,11 @@ export function frameGame(elapsed) {
       info('Перегорела проводка. Нужен ремонт.')
     }
   }
-  if (sheet === 'phone') {
-    g.phone = clamp(g.phone + (g.wifi ? 1 : g.id === 4 ? -0.09 : -0.18) * dt, 0, 100)
-    if (!g.phone) closeSheet()
-  }
   const hungry = g.members.filter((m) => m.food < 22).length
   raise(
     -delta *
       ((0.042 + (g.mess > 70 ? 0.14 : 0) + hungry * 0.037) *
-        (dark() && g.id === 3 ? 2 : 1) *
+        ((dark() && g.id === 3) || remote((q, i) => i === 3 && q.dark) ? 2 : 1) *
         (p.calm > clock ? 0.6 : 1)),
   )
   if (!g.vibe) return finish('Вайб иссяк. Друзья разругались и ушли домой.')
@@ -590,7 +655,7 @@ export function frameGame(elapsed) {
       (g.muted ? 0.5 : 1) *
       (g.away || g.decoy || g.thunder || g.drill ? 0 : 1)
     g.heat += g.noise * sim * 0.09 * hearing * (g.courage ? 0.9 : 1)
-    if (g.id === 3 && g.heat >= 68 && !g.warned) {
+    if ((g.id === 3 || remote((q, i) => i === 3)) && g.heat >= 68 && !g.warned) {
       favourite(3)
       g.warned = true
       info('Костя: «Она берёт швабру!»')
@@ -660,6 +725,7 @@ function panel(tag, title, html, close = true) {
 }
 function setup() {
   actions = []
+  const shared = read('zvezda.coop.checkpoint')
   const saved = read(saveKey),
     won = read('zvezda.win')
   const choice = (label, on, fn) =>
@@ -696,6 +762,12 @@ function setup() {
       '<footer>' +
       button('Начать · ' + selection.size + ' из 6', () => launch(), 'red') +
       (saved?.data ? button('Продолжить · день ' + saved.data.day, () => launch(saved)) : '') +
+      (shared?.data
+        ? button('С ботами · сетевой день ' + shared.data.day, () => {
+            shared.data.selected = team.map((_, i) => i)
+            launch(shared)
+          })
+        : '') +
       '</footer>',
   )
 }
@@ -756,7 +828,8 @@ function paintHud() {
     '☆'.repeat(5 - g.stars) +
     '  ' +
     (g.thunder ? 'Гром' : g.drill ? 'Ремонт' : outage() ? 'Авария' : g.weather)
-  $('speedup').classList.toggle('chosen', g.fast)
+  $('speedup').textContent = room.live ? '×4 ' + votes() + '/' + room.players.length : '×4'
+  $('speedup').classList.toggle('chosen', room.live ? !!mine()?.vote : g.fast)
   $('speedup').disabled = !fastOK() || order?.time === 0 || !!g.freeze
   const notice = e
     ? e.title + ' · ' + Math.ceil(e.left) + ' с — ' + e.goal
@@ -835,6 +908,7 @@ export function hoist() {
     'Поднять заказ',
     p.hoist || (g.id === 5 && level() >= 3) ? 2 : 4,
     () => {
+      if (!order) return say('Заказ уже забрали')
       order.lifted = true
       xp()
       showSheet('collect')
@@ -1111,15 +1185,17 @@ function commands(tab = 0) {
           g.lyuba = true
           info('Бак во дворе у лавочки третьего подъезда')
         })
-      if (day >= 45 && [2, 5, 8].includes(p.floor) && !g.diary.includes(p.floor))
-        add('Подобрать листок · 1988', () => {
+      if (day >= 45 && [2, 5, 8, 9].includes(p.floor) && !g.diary.includes(p.floor))
+        add(p.floor === 9 ? 'Осмотреть чердак · 1988' : 'Подобрать листок · 1988', () => {
           g.diary.push(p.floor)
           info(notes[p.floor])
-          if (g.diary.length === 3) award('Тайна шахты')
+          if ([2, 5, 8].every((n) => g.diary.includes(n))) award('Тайна шахты')
         })
       if (g.basement && p.landing === 1 && !g.cellar)
         add('Открыть подвал ключом', () => {
           g.cellar = true
+          g.diary.push(1)
+          info(notes[1])
           g.scraps += 8
           paid(400)
         })
@@ -1137,7 +1213,8 @@ function commands(tab = 0) {
         })
       add('Прочитать тетрадь жалоб', () => {
         raid()
-        info('«11 ноября: в 03:00 снова шум из шахты. Как в 1988-м…»')
+        if (!g.diary.includes(145)) g.diary.push(145)
+        info(notes[145])
       })
       if (day >= 10 && !g.muted)
         add('Убавить слуховой аппарат на 5 дней', () => {
@@ -1198,7 +1275,7 @@ function commands(tab = 0) {
     if (home() && !outage() && !g.broken && !g.wardrobe && living())
       add(speakerOn ? 'Выключить музыку' : 'Музыка через саундбар', () => showSheet('sound'))
     if (home() && g.wardrobe && !e) add('Достать вещи из шкафа', () => (g.wardrobe = false))
-    if (g.escort === undefined && home() && g.selected.length > 1)
+    if (!room.live && g.escort === undefined && home() && g.selected.length > 1)
       add('Позвать напарника в подъезд', () => {
         g.escort = g.selected.find((i) => i !== g.id)
         info(team[g.escort][0] + ' идёт с тобой')
@@ -1233,6 +1310,7 @@ function commands(tab = 0) {
         button(
           label,
           () => {
+            if (room.live && (occupied(i) || !room.bots)) return resume()
             if (g.selected.includes(i)) {
               if (g.event?.type === 'neighbor') return
               if (i === g.escort) delete g.escort
@@ -1286,7 +1364,9 @@ function commands(tab = 0) {
       status +
       '</p>' +
       (tab === 1
-        ? '<p>Выбери героя. Серые карточки — боты, их можно позвать с собой дома.</p><p>' +
+        ? (room.live
+            ? '<p>Роли закреплены в лобби. Чат команды в kokogram.</p><p>'
+            : '<p>Выбери героя. Серые карточки — боты, их можно позвать с собой дома.</p><p>') +
           pairHints.join('<br>') +
           '</p>'
         : '') +
@@ -1297,12 +1377,9 @@ function commands(tab = 0) {
       '</div>',
   )
 }
-const notes = {
-  2: '1988. Лифт встал в три ровно. Внизу кто-то считал ступени.',
-  5: 'На пятом мы молчали три минуты. Шаги стихли.',
-  8: 'Это был смотритель. Он так и не нашёл ключ от подвала.',
-}
 export function bindCampaign() {
+  bindBook()
+  bindRoom(launch, finish)
   $('start').onclick = setup
   $('prologue').onclick = () => story()
   $('campaign').onclick = (ev) => {
@@ -1311,7 +1388,10 @@ export function bindCampaign() {
   }
   $('squadKey').onclick = () => commands()
   $('speedup').onclick = () => {
-    if (fastOK()) g.fast = !g.fast
+    if (fastOK()) {
+      if (room.live) vote()
+      else g.fast = !g.fast
+    }
     paintHud()
   }
   $('jump').onclick = () => {

@@ -1,3 +1,5 @@
+import { room as network } from './coop.js'
+import { callLift } from './sync.js'
 import { game, outage, minute } from './campaign.js'
 import { phoneReflection } from './phone.js'
 import { presets, $, PI, V, clamp, rand, roundedPath, auto, buses, prefs } from './config.js'
@@ -857,6 +859,11 @@ function requestFloor(i, passenger) {
 
   const c = activeLift()
   if (c.mode !== 'idle' || (passenger && (!riding() || playerState.x < 6.94))) return
+  if (network.live && !network.host) {
+    if (passenger && !atFloor(c, i)) game.rides++
+    callLift(playerState.entrance, i, passenger)
+    return
+  }
   c.target = i
   c.rider = passenger
   c.t = 0
@@ -871,7 +878,13 @@ function requestFloor(i, passenger) {
 }
 
 function updateCar(dt) {
-  let c = activeLift()
+  if (network.live) {
+    for (const car of cars)
+      if (car.mode !== 'idle' || car === activeLift())
+        advanceCar(car, dt, car === activeLift() && !interior.flatWorld && !playerState.out)
+  } else advanceCar(activeLift(), dt, true)
+}
+function advanceCar(c, dt, local) {
   if (game.stuck) return
   if (c.rider && game.rides >= 4 && c.mode === 'travel' && c.t > 0.35) {
     game.stuck = true
@@ -889,7 +902,7 @@ function updateCar(dt) {
     let t = c.t
     c.h = T.MathUtils.lerp(c.start, (c.target - 1) * 3, t * t * (3 - 2 * t))
     if (t === 1) {
-      if (c.rider) playerState.landing = playerState.floor = c.target
+      if (local && riding()) playerState.landing = playerState.floor = c.target
       c.mode = 'opening'
       sound(890, 0.87, 0.13)
       sound(445, 0.5, 0.065)
@@ -902,7 +915,7 @@ function updateCar(dt) {
       sound(77, 0.18, 0.11, 'triangle', 36)
     }
   }
-  if (audioNodes.motor) {
+  if (local && audioNodes.motor) {
     audioNodes.motor.gain.setTargetAtTime(
       session.paused ? 0 : c.mode === 'travel' ? 0.105 : c.mode !== 'idle' ? 0.034 : 0,
       audio.currentTime,

@@ -136,7 +136,7 @@ function validKey(code) {
     /^(Key[A-Z]|Tab|Space|Enter|Backspace|CapsLock|Arrow(Left|Right|Up|Down)|(Shift|Control|Alt)(Left|Right)|Numpad[0-9]|Comma|Period|Semicolon|Slash|Quote|Bracket(Left|Right)|Minus|Equal|Backslash|Backquote|Home|End|PageUp|PageDown|Insert|Delete)$/.test(
       code,
     ) &&
-    !['KeyM', 'AltLeft'].includes(code)
+    !['KeyJ', 'KeyM', 'AltLeft'].includes(code)
   )
 }
 

@@ -1,3 +1,4 @@
+import { room } from './coop.js'
 import { bindCampaign, frameGame } from './gameplay.js'
 import { game, night, outage } from './campaign.js'
 import { drawActors, weather, mirrorPlayer } from './actors.js'
@@ -236,7 +237,7 @@ function tone(bus, freq, duration = 0.28, vol = 0.13, type = 'sine', to = freq) 
   o.stop(t + duration)
 }
 
-function initSound() {
+export function initSound() {
   // Keep the unlock in the trusted click task, including on iOS Safari.
   if (audio) {
     if (audio.state !== 'running') audio.resume()?.catch(() => {})
@@ -344,7 +345,7 @@ function frame(now) {
   queued = false
   if (gl.isContextLost()) return
   if (!session.started && now - previous < (softwareGL ? 4500 : 49)) return requestDraw()
-  if (!$('campaign').hidden && !game.task) {
+  if (!$('campaign').hidden && !game.task && !room.live) {
     previous = now
     return requestDraw()
   }
@@ -375,7 +376,7 @@ function renderFrame(now) {
 
   frameGame(elapsed)
   if (game.task) return
-  if (session.started && (!session.paused || playerState.equipped === 'phone'))
+  if (session.started && (!session.paused || room.live || playerState.equipped === 'phone'))
     tickHome(dt, elapsed * (game.fast ? 4 : 1))
   if (session.started && !session.paused && !interior.flatWorld) {
     animateDoors(dt)
@@ -386,9 +387,10 @@ function renderFrame(now) {
       g.slide = clamp(g.slide + dir * dt * 1.35, 0, 1)
       g.leaf.position.x = (g.w + 0.11) * g.slide
     }
-    updateCar(dt)
+    if (!room.live) updateCar(dt)
     playerState.reach = Math.max(0, playerState.reach - dt * 2.05)
   }
+  if (room.live && room.host) updateCar(dt)
   const { nearest, o, Y, L, open } = updatePlayer(dt)
   if (!session.started) {
     const t = now / 1000
