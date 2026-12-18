@@ -1,10 +1,28 @@
+import { WB, atPickup } from './delivery.js'
 import { cuffs } from './characters.js'
 import { game, team, level, addNoise } from './campaign.js'
 import { spawnPoint, $, PI, V, clamp, binds, prefs, keyName } from './config.js'
 import { menu, session, playerState, drawing, interior } from './state.js'
-import { captureKey, say, panel, viewing, toggleMap, sheet, selectSlot, showSheet, closeSheet } from './ui.js'
+import { floorY, stairY } from './stairs.js'
+import { kickBall } from './pitch.js'
+import { requestKick } from './sync.js'
+import { room } from './coop.js'
+import {
+  order,
+  captureKey,
+  say,
+  panel,
+  viewing,
+  toggleMap,
+  sheet,
+  selectSlot,
+  showSheet,
+  closeSheet,
+} from './ui.js'
 import { scene, cam, r, controls, mobile, buzz, sound, beam, sparkles, tone, play, clock } from './main.js'
 import {
+  stadiumPoint,
+  mapBuildings,
   canvas,
   tint,
   group,
@@ -429,7 +447,7 @@ function ground() {
   if (riding()) return activeLift().h
   if (playerState.x <= 1.31) return height()
   if (playerState.x >= 3.71) return (playerState.landing - 1) * 3
-  return height() + (local() > 0 ? 1 : -1) * (playerState.x - 1.31) * 0.625
+  return stairY(playerState.floor, playerState.x, local())
 }
 
 // Reserve apartments 111–173 for entrance 3, keeping 145 and 152 vertically aligned.
@@ -555,6 +573,23 @@ function interact() {
     const g = gates.find((a) => Math.abs(playerState.z + 71 - a.u) < 1.36)
     if (g) title = g.name + ' · Автоматические двери'
   }
+  if (playerState.out && game.pitch) {
+    const b = game.pitch,
+      x = playerState.x - stadiumPoint[0],
+      z = playerState.z - stadiumPoint[1]
+    if (!b.net && b.y < 0.8 && Math.hypot(x - b.x, z - b.z) <= 1.65) {
+      title = 'Ударить по мячу'
+      session.action = () => {
+        if (room.live && !room.host) requestKick()
+        else kickBall(b, x, z, cam.rotation.y, true)
+        sound(130, 0.13, 0.12, 'triangle', 52)
+      }
+    }
+  }
+  if (order?.shop === WB && !order.time && atPickup(playerState, mapBuildings)) {
+    title = 'ПВЗ Wildberries · Забрать заказ'
+    session.action = () => showSheet('collect')
+  }
   $('hint').style.top = riding() ? '16%' : title.startsWith('Кв.') ? '69%' : '59%'
   $('hint').textContent = title
     ? (mobile || !session.action ? '' : '[ ' + keyName(prefs.interact) + ' ]   ') + title
@@ -643,7 +678,7 @@ function updatePlayer(dt) {
     cam.position.y += 0.35 * Math.sin((PI * game.jump) / 0.55)
   }
   if (game.shake && interior.flatWorld?.num === 152)
-    cam.position.y += 0.028 * game.shake * Math.sin(clock * 59)
+    cam.position.y += 0.009 * game.shake * Math.sin(clock * 59)
   if (mobile) {
     const rest = interior.resting
     const exit = $('leaveMode')
@@ -1044,7 +1079,7 @@ function spawn() {
   duck = false
   session.timer = 0
 
-  height = () => 3 * playerState.floor - 1.5
+  height = () => floorY(playerState.floor)
   local = () => playerState.z - entrances[playerState.entrance]
   playerState.y = ground()
   cam.position.set(playerState.x, playerState.y + playerState.eye, playerState.z)

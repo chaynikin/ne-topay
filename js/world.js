@@ -1,3 +1,4 @@
+import { goal } from './pitch.js'
 import { room as network } from './coop.js'
 import { callLift } from './sync.js'
 import { game, outage, minute } from './campaign.js'
@@ -5009,14 +5010,14 @@ async function buildWorld(progress) {
     ]
     pitch.dispose()
     for (const s of [-1, 1]) {
-      const X = fieldX + 18.28 * s
+      const X = fieldX + goal.line * s
       for (const k of [-1, 1]) {
-        const Z = fieldZ + k * 2.88
+        const Z = fieldZ + k * goal.halfWidth
         box(X, 1.17, Z, 0.12, 2.34, 0.12, white)
         solid(X, Z, 0.14, 0.14)
         bar(X, 2.32, Z, X + 1.45 * s, 0.04, Z, 0.048, white)
       }
-      box(X, 2.34, fieldZ, 0.12, 0.12, 5.88, white)
+      box(X, goal.height, fieldZ, 0.12, 0.12, 5.88, white)
       for (let i = -14; i <= 14; i++)
         bar(X, 2.3, fieldZ + i * 0.2, X + 1.45 * s, 0.03, fieldZ + i * 0.2, 0.011, pale)
       for (let j = 0; j < 11; j++)

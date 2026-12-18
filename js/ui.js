@@ -1,3 +1,4 @@
+import { WB, shippingTime, atPickup } from './delivery.js'
 import { room as network } from './coop.js'
 import { game, favourite, combo, night, price, outage, eat } from './campaign.js'
 import { initPhone, tapPhone, catalog, shops, useItem } from './phone.js'
@@ -488,6 +489,11 @@ function take(id) {
 }
 
 function showSheet(page) {
+  if (
+    page === 'collect' &&
+    (!order || order.time || (order.shop === WB && !atPickup(playerState, mapBuildings)))
+  )
+    return
   if (page === 'fridge' && outage()) return say('Нет питания · холодильник отключён')
   if (page === 'phone' && game.phone <= 0) return say('Телефон разряжен · зарядка утром')
   if (!session.started || interior.crossing || viewing || (session.paused && !sheet)) return
@@ -568,7 +574,8 @@ function drawSheet() {
       collect = sheet === 'collect',
       source = fridgePage ? fridge : collect ? order.food : hiddenGoods
     if (sheet === 'stash') html += btn('hide', 'Спрятаться в шкафу', 'wide')
-    if (collect) html += btn('pass', order.rope ? 'Спуститься без заказа' : 'Выйти без заказа', 'wide')
+    if (collect && order.shop !== WB)
+      html += btn('pass', order.rope ? 'Спуститься без заказа' : 'Выйти без заказа', 'wide')
     if (!source.length) html += '<p>Здесь пока пусто.</p>'
     source.forEach(
       (k, i) =>
@@ -597,36 +604,6 @@ function drawSheet() {
     }
   }
   pane.innerHTML = html + '<div class="note" role="status">' + notice + '</div>'
-}
-
-function drawTitle() {
-  // Decorating the logo must not change procedural world generation.
-  const rand = Math.random
-  const font = document.fonts?.load('700 300px Tsap-Tsarap, sans-serif', 'НЕ')
-  Promise.resolve(font)
-    .catch(() => {})
-    .then(() => {
-      let c = $('logo').getContext('2d')
-      if (!c) return
-      c.font = '700 300px Tsap-Tsarap, sans-serif'
-      c.scale(1585 / c.measureText('НЕ ТОПАЙ!').width, 1.14)
-      c.fillStyle = '#f2ebd9'
-      c.fillText('НЕ ТОПАЙ', -5, 285)
-      c.fillStyle = '#e13427'
-      c.fillText('!', c.measureText('НЕ ТОПАЙ').width - 4, 285)
-      c.globalCompositeOperation = 'destination-out'
-      for (let i = 0; i < 28000; i++) {
-        c.globalAlpha = rand() * 0.9
-        c.fillRect(rand() * 1500, rand() * 300, rand() ** 4 * 5 + 1, rand() * 3)
-      }
-      for (let i = 0; i < 130; i++) {
-        c.save()
-        c.translate(rand() * 1400, rand() * 300)
-        c.rotate(rand() * 3)
-        c.fillRect(0, 0, rand() * 60, rand() * 1.4)
-        c.restore()
-      }
-    })
 }
 
 function createPreferences() {
@@ -920,15 +897,24 @@ function inventory() {
       game.delivery = false
       order = {
         food,
-        time: rope && night() && combo(0, 5) ? 0.01 : rope && playerState.hoist ? 6 : 12,
+        time:
+          shop === WB
+            ? shippingTime
+            : rope && night() && combo(0, 5)
+              ? 0.01
+              : rope && playerState.hoist
+                ? 6
+                : 12,
         rope,
         quiet,
         shop,
       }
-      messages.push([
-        'Курьер',
-        shops[shop].name + ' · Заказ принят. ' + (rope ? 'Ждите на балконе.' : 'Оставлю у двери №152.'),
-      ])
+      if (shop === WB) messages.push(['Wildberries', 'В пути на ПВЗ — приедет через 2 игровых дня', 1])
+      else
+        messages.push([
+          'Курьер',
+          shops[shop].name + ' · Заказ принят. ' + (rope ? 'Ждите на балконе.' : 'Оставлю у двери №152.'),
+        ])
       uiTone(690)
       return true
     },
@@ -1073,7 +1059,6 @@ export {
   take,
   showSheet,
   closeSheet,
-  drawTitle,
   createPreferences,
   populateSettings,
   bindMenu,

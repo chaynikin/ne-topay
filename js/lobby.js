@@ -65,6 +65,7 @@ export function bindRoom(launch, finish) {
   if (code && /^[a-z0-9]{5}$/i.test(code)) $('inviteCode').value = code.toUpperCase()
   $('nickname').value = read('zvezda.name') || ''
   $('online').onclick = () => {
+    $('mode').close()
     reset()
     dialog.showModal()
   }

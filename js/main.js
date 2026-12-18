@@ -23,7 +23,6 @@ import {
   cancelBinding,
   drawRadar,
   hotbar,
-  drawTitle,
   createPreferences,
   populateSettings,
   bindMenu,
@@ -250,6 +249,14 @@ function tone(bus, freq, duration = 0.28, vol = 0.13, type = 'sine', to = freq) 
   o.stop(t + duration)
 }
 
+export function warnPlayer() {
+  if (!audio || !audioNodes.warning) return
+  const voice = audio.createBufferSource()
+  voice.buffer = audioNodes.warning
+  voice.connect(buses.danger)
+  voice.start()
+}
+
 export function initSound() {
   // Keep the unlock in the trusted click task, including on iOS Safari.
   if (audio) {
@@ -259,9 +266,33 @@ export function initSound() {
   const Context = window.AudioContext || window.webkitAudioContext
   if (!Context) return
   audio = new Context()
+  const context = audio
+  fetch(new URL('../assets/warning.mp3', import.meta.url))
+    .then((response) => response.arrayBuffer())
+    .then((bytes) => context.decodeAudioData(bytes))
+    .then((buffer) => {
+      audioNodes.warning = buffer
+    })
+    .catch(() => {
+      /* The warning also appears on the HUD. */
+    })
   if (audio.state !== 'running') audio.resume()?.catch(() => {})
   gain = audio.createGain()
-  gain.connect(audio.destination)
+  const boost = audio.createGain()
+  boost.gain.value = 2
+  const limiter = audio.createDynamicsCompressor()
+  limiter.threshold.value = -6
+  limiter.knee.value = 4
+  limiter.ratio.value = 20
+  limiter.attack.value = 0.002
+  limiter.release.value = 0.14
+  // Smooth peak ceiling for transients during compressor attack.
+  const ceiling = audio.createWaveShaper()
+  ceiling.curve = Float32Array.from({ length: 4097 }, (_, i) => {
+    const x = i / 2048 - 1
+    return Math.abs(x) < 0.75 ? x : Math.sign(x) * (0.75 + 0.22 * Math.tanh((Math.abs(x) - 0.75) / 0.22))
+  })
+  gain.connect(boost).connect(limiter).connect(ceiling).connect(audio.destination)
   for (const id in channelLabels)
     if (id !== 'volume') {
       buses[id] = audio.createGain()
@@ -915,7 +946,6 @@ async function startGame() {
       await document.fonts.load('16px Tsap-Tsarap', 'Дневник').catch(() => {})
       await document.fonts.ready
     }
-    drawTitle()
     createPreferences()
     initGraphics()
     populateSettings()

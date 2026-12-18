@@ -545,19 +545,16 @@ export function buildGranny({ paint, surfaceGrid, movable }) {
     o.quaternion.setFromUnitVectors(up, axis.normalize())
   }
   let phase = 0
-  function pose(dt, time, walk, direction, strike) {
+  function pose(dt, time, walk, direction, strike, gripping = false) {
     const stride = T.MathUtils.smoothstep(Math.min(walk, 3 - walk), 0, 0.19)
     phase += dt * 8.6 * stride
     const breath = sin(time * 2.2)
-    // Release before turning away, then close both hands only after facing the handle.
-    const grip =
-      (1 - T.MathUtils.smoothstep(walk, 0, 0.07)) * T.MathUtils.smoothstep(sin(base.rotation.y), 0.72, 1)
     torso.position.y = 0.004 * breath + 0.021 * stride * Math.abs(sin(phase))
     torso.rotation.x = 0.008 * breath - 0.044 * strike
     torso.rotation.y = 0.048 * stride * sin(phase)
     skirt.rotation.x = 0.048 * stride * cos(phase)
     head.rotation.set(
-      0.095 - 0.32 * strike + 0.021 * breath,
+      0.095 + 0.32 * strike + 0.021 * breath,
       0.18 * sin(time * 0.89) + 0.105 * stride * direction,
       0.027 * sin(time * 0.64),
     )
@@ -574,11 +571,11 @@ export function buildGranny({ paint, surfaceGrid, movable }) {
       shoulder.set(s * 0.212, 1.224 + torso.position.y, 0.104)
       const swing = -s * 0.18 * stride * cos(phase)
       hand.position.set(
-        s * 0.31 * (1 - grip) + 0.473 * sin(PI / 2 - base.rotation.y) * grip,
-        (0.756 + 0.042 * stride) * (1 - grip) + ((s > 0 ? 1.08 : 0.87) + 0.424 * strike) * grip,
-        0.096 + swing + (0.473 * cos(PI / 2 - base.rotation.y) - 0.096) * grip,
+        s * 0.31,
+        0.756 + 0.042 * stride + (s > 0 ? 0.32 * (1 - strike) : 0) * (gripping ? 1 : 0),
+        0.096 + swing + (s > 0 ? 0.28 * strike : 0),
       )
-      hand.rotation.x = (1 - grip) * 0.76
+      hand.rotation.x = gripping && s > 0 ? 0.76 * (strike - 1) : 0.76
       wrist.copy(hand.position)
       wrist.x += s * 0.047
       wrist.z -= 0.036
@@ -586,11 +583,11 @@ export function buildGranny({ paint, surfaceGrid, movable }) {
       const bend = sqrt(Math.max(0.003, 0.302 ** 2 - shoulder.distanceToSquared(wrist) * 0.25))
       mid.x += s * bend * 0.71
       mid.y -= bend * 0.69
-      mid.z -= 0.07 * (1 - grip)
+      mid.z -= 0.07
       link(upper, elbow, shoulder)
       link(lower, wrist, elbow)
     }
   }
   pose(0, 0, 0, 1, 0)
-  return { base, pose }
+  return { base, pose, hand: arms[1].hand }
 }

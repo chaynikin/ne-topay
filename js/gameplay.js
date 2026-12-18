@@ -1,3 +1,7 @@
+import { WB, daySeconds, advanceShipment, atPickup, pickupNotice } from './delivery.js'
+import { pursue } from './pursuit.js'
+import { resident } from './stairs.js'
+import { newBall, kickBall, rollBall } from './pitch.js'
 import { drawPortraits } from './actors.js'
 import { room, mine, canControl, occupied, participating, vote, votes } from './coop.js'
 import { bindRoom } from './lobby.js'
@@ -29,7 +33,7 @@ import { $, clamp, prefs } from './config.js'
 import { play, controls, sound, buzz, clock, mobile } from './main.js'
 import { clear } from './player.js'
 import { transition } from './apartments.js'
-import { requestFloor, riding, mapBuildings, stadiumPoint } from './world.js'
+import { requestFloor, riding, mapBuildings, stadiumPoint, entrances } from './world.js'
 import {
   closeSheet,
   say,
@@ -111,6 +115,7 @@ function checkpoint() {
     event: null,
     task: null,
     patrol: 0,
+    chase: null,
     stuck: false,
     shake: 0,
     hidden: 0,
@@ -231,7 +236,7 @@ const milestones = {
 }
 function dawn() {
   if (g.day === 100 && g.mode !== 'endless') return finish()
-  g.seconds -= 300
+  g.seconds -= daySeconds
   g.day++
   g.visitAt = 28 + Math.random() * 50
   g.sale = false
@@ -277,7 +282,7 @@ function emergency() {
   )
 }
 function investigate() {
-  if (g.patrol || g.event || g.decoy) return
+  if (g.chase || g.patrol || g.event || g.decoy) return
   g.fast = false
   g.away = 0
   g.patrol = 15 + (g.wire ? 8 : 0) + (g.secrets.cat ? 10 : 0)
@@ -303,7 +308,6 @@ function strike() {
       weakMagnitude: 0.35,
     })
     ?.catch(() => {})
-  for (let i = 0; i < 3; i++) setTimeout(() => sound(135, 0.22, 0.25, 'triangle', 31), 260 * i)
 }
 function escalate() {
   g.away = 0
@@ -311,7 +315,7 @@ function escalate() {
   g.stars = Math.min(5, g.stars + 1)
   if (g.stars <= 2) {
     strike()
-    info('Снизу стучат шваброй. Тише!')
+    info('Бабушка стучит по батареям в №145. Тише!')
   }
   if (g.stars === 3) investigate()
   if (g.stars === 4) {
@@ -371,7 +375,7 @@ function answer() {
   resolved()
 }
 function events(dt, sim) {
-  if (g.patrol) {
+  if (g.patrol && !g.chase) {
     g.patrol = Math.max(0, g.patrol - sim)
     if (!g.patrol && !g.event) {
       sound(164, 0.35, 0.14, 'sawtooth', 68)
@@ -408,7 +412,7 @@ function events(dt, sim) {
     investigate()
     g.cool.granny = g.elapsed + 120
   }
-  if (g.patrol || g.task || g.stuck) return
+  if (g.chase || g.patrol || g.task || g.stuck) return
   if (
     g.day > 1 &&
     (home() || remote((q) => q.zone === 152)) &&
@@ -429,15 +433,17 @@ function events(dt, sim) {
     g.lastDay.sale = g.day
     info('Пятёрочка · −70% до 22:00 в магазине и приложении!')
   }
+  const drill = resident(7, g.elapsed)
+  const encounter = (q) => Math.hypot(q.x - drill.x, q.y - drill.y, q.z - entrances[2] - drill.z) < 1.85
   if (
-    ((stairs() && !riding() && g.id === 0 && p.x > 1.3 && p.x < 3.8) ||
-      remote(
-        (q, i) => i === 0 && Number.isInteger(q.zone) && q.zone < 4 && !q.ride && q.x > 1.3 && q.x < 3.8,
-      )) &&
-    g.elapsed > g.nextVisit
+    g.elapsed > g.nextVisit &&
+    !g.event &&
+    ((stairs() && p.entrance === 2 && !riding() && g.id === 0 && encounter(p)) ||
+      remote((q, i) => i === 0 && q.zone === 2 && !q.ride && encounter(q)))
   ) {
     g.nextVisit = g.elapsed + 90
     incident('neighbor', 9, 'Даню узнали', 'Убеди соседа через Q, пока он не позвонил родителям.')
+    if (g.event?.type === 'neighbor') g.event.spot = drill
   }
   const runningPast = remote(
     (q) => q.zone === 2 && q.floor === 1 && q.x > 3 && !q.ride && q.moving && !q.crouch,
@@ -520,6 +526,15 @@ export function frameGame(elapsed) {
     return
   }
   syncSpeed()
+  const ball = (g.pitch ??= newBall())
+  const [cx, cz] = stadiumPoint
+  if (p.out && p.speed && p.sprinting) kickBall(ball, p.x - cx, p.z - cz, 0, false)
+  remote((q) => q.zone === 'street' && q.run && q.moving && kickBall(ball, q.x - cx, q.z - cz, 0, false))
+  if (rollBall(ball, dt)) {
+    raise(3)
+    info('Гол! +3 к вайбу')
+    sound(540, 0.4, 0.12, 'sine', 1050)
+  }
   if (!fastOK() || order?.time === 0) g.fast = false
   if (g.build) {
     g.build = Math.max(0, g.build - dt)
@@ -534,8 +549,15 @@ export function frameGame(elapsed) {
     delta = sim * g.pace
   g.elapsed += sim
   g.seconds += delta
+  if (advanceShipment(order, delta)) {
+    g.fast = false
+    g.delivery = true
+    messages.push(['Wildberries', pickupNotice, 1])
+    say(pickupNotice, 4500)
+    sound(860, 0.26, 0.12)
+  }
   p.detained = false
-  if (g.seconds >= 300) dawn()
+  if (g.seconds >= daySeconds) dawn()
   if (g.ending) return
   if (g.stats.meals >= 12) award('Шеф-повар Звёздной')
   for (const key of [
@@ -612,6 +634,7 @@ export function frameGame(elapsed) {
   }
   if (
     !g.away &&
+    !g.chase &&
     (h.flatWorld?.num === 145 || remote((q) => q.zone === 145)) &&
     !h.distraction &&
     !g.decoy &&
@@ -662,7 +685,7 @@ export function frameGame(elapsed) {
     if ((g.id === 3 || remote((q, i) => i === 3)) && g.heat >= 68 && !g.warned) {
       favourite(3)
       g.warned = true
-      info('Костя: «Она берёт швабру!»')
+      info('Костя: «Она берёт гаечный ключ!»')
     }
     if (g.heat >= 100 && g.stars < 5) {
       g.warned = false
@@ -679,6 +702,14 @@ export function frameGame(elapsed) {
     }
   }
   g.noise = Math.max(0, g.noise - 4.6 * sim)
+  pursue(dt, info, () => {
+    g.patrol = 0
+    g.decoy = 0
+    if (g.event?.type === 'hold') g.event = null
+    raise(-8)
+    escalate()
+    info('Бабушка поймала вас! −8 к вайбу')
+  })
   events(dt, sim)
   if (g.task && playingTask) tickTask(dt)
   if (!g.ending && (!g.hudAt || clock >= g.hudAt)) {
@@ -798,7 +829,7 @@ function setup() {
 const chat = [
   'Даня|Родители уехали. Сотню дней квартира наша. Только не топайте.',
   'Кирилл|Ставлю мяч, что нас выселят ещё до завтрака.',
-  'Костя|Тише. Из 145-й слышно, как она достаёт швабру.',
+  'Костя|Тише. Из 145-й слышно, как она достаёт гаечный ключ.',
   'Демьян|А если обклеить дверь лотками для яиц?',
   'Артемий|А если выиграть сто вечеров подряд? Без жалоб и звонков маме.',
   'Борик|Спорим! Я за едой. Ночью поднимем её на верёвке.',
@@ -819,7 +850,12 @@ function story(n = 2) {
       '<footer>' +
       button(
         n >= 7 ? 'Принимаю пари' : n === 2 ? 'А что скажут соседи?' : 'Как продержаться сто дней?',
-        n >= 7 ? setup : () => story(n + 3),
+        n >= 7
+          ? () => {
+              hidePanel()
+              $('mode').showModal()
+            }
+          : () => story(n + 3),
         'red',
       ) +
       '</footer>',
@@ -862,22 +898,24 @@ function paintHud() {
     ? e.title + ' · ' + Math.ceil(e.left) + ' с — ' + e.goal
     : g.stuck
       ? 'Лифт застрял · Q → диспетчер'
-      : g.patrol
-        ? 'Бабушка идёт · ' + Math.ceil(g.patrol) + ' с'
-        : g.freeze
-          ? 'Час Х · ' + Math.ceil(g.freeze) + ' с'
-          : g.sale
-            ? 'Пятёрочка −70% до 22:00'
-            : g.id === 3
-              ? 'Тепловой след · ' +
-                (g.away
-                  ? 'во дворе'
-                  : g.stars === 4
-                    ? 'почта'
-                    : g.seconds < 90
-                      ? 'кухня №145'
-                      : 'спальня №145')
-              : ''
+      : g.chase
+        ? 'Бабушка гонится за вами! Спрячьтесь!'
+        : g.patrol
+          ? 'Бабушка идёт · ' + Math.ceil(g.patrol) + ' с'
+          : g.freeze
+            ? 'Час Х · ' + Math.ceil(g.freeze) + ' с'
+            : g.sale
+              ? 'Пятёрочка −70% до 22:00'
+              : g.id === 3
+                ? 'Тепловой след · ' +
+                  (g.away
+                    ? 'во дворе'
+                    : g.stars === 4
+                      ? 'почта'
+                      : g.seconds < 90
+                        ? 'кухня №145'
+                        : 'спальня №145')
+                : ''
   $('alarm').hidden = !notice
   $('alarm').textContent = mobile ? notice.replaceAll('Q', '«Команда»') : notice
 }
@@ -1146,7 +1184,8 @@ function commands(tab = 0) {
           info('Прихожая в порядке')
         })
         if (g.id === 2 && !g.wall && !g.build) add('Баррикада · 1 с', barricade)
-        if (order && !order.time && !order.rope) add('Забрать у двери', () => showSheet('collect'))
+        if (order && order.shop !== WB && !order.time && !order.rope)
+          add('Забрать у двери', () => showSheet('collect'))
       }
       if (p.z < 0) {
         if (order?.rope && !order.time) add('Поднять верёвку', hoist)
@@ -1249,7 +1288,8 @@ function commands(tab = 0) {
           g.secrets.cat = true
           award('Дрессировщик Барсика')
         })
-      if (p.floor === 3 && !g.lyuba)
+      const aunt = resident(3, g.elapsed)
+      if (!g.lyuba && Math.abs(aunt.y - p.y) < 1.2 && near(aunt.x, entrances[2] + aunt.z, 2.4))
         daily('lyuba', 'Взять мусор у тёти Любы', () => {
           g.lyuba = true
           info('Бак во дворе у лавочки третьего подъезда')
@@ -1299,6 +1339,8 @@ function commands(tab = 0) {
           g.trash = 0
           g.cans++
         })
+      if (order?.shop === WB && !order.time && atPickup(p, mapBuildings))
+        add('ПВЗ Wildberries · Забрать заказ', () => showSheet('collect'))
       if (edge('20к2') && g.cans)
         add('Сдать тару · ' + g.cans * 45 + ' ₽', () => {
           paid(g.cans * 45)
@@ -1452,7 +1494,13 @@ function commands(tab = 0) {
 export function bindCampaign() {
   bindBook()
   bindRoom(launch, finish)
-  $('start').onclick = setup
+  const chooseMode = () => $('mode').showModal()
+  $('start').onclick = chooseMode
+  $('closeMode').onclick = () => $('mode').close()
+  $('solo').onclick = () => {
+    $('mode').close()
+    setup()
+  }
   $('prologue').onclick = () => story()
   $('campaign').onclick = (ev) => {
     if (playingTask && ev.target.closest('#pulse')) return hit()

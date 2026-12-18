@@ -1,3 +1,4 @@
+import { WB, daySeconds } from './delivery.js'
 import { room, post } from './coop.js'
 import { openBook } from './handbook.js'
 import { $ } from './config.js'
@@ -224,6 +225,10 @@ function desktop(time, day) {
 }
 function deliveryStatus() {
   const o = api.order
+  if (o.shop === WB)
+    return o.time
+      ? 'В пути на ПВЗ · ' + (Math.ceil((o.time * 100) / daySeconds) / 100).toFixed(2) + ' дн.'
+      : 'Готов к выдаче · ПВЗ'
   if (o.time > 0) return 'Курьер в пути  ·  ' + Math.ceil(o.time) + ' с'
   return o.rope ? 'На балконе №152' : 'У двери №152'
 }
@@ -270,7 +275,13 @@ function store() {
     text(shops[delivery.shop].name, 22, 204, 21, muted, 700)
     text(deliveryStatus(), 22, 248, 26, ink, 700)
     text(
-      delivery.rope ? 'Подъём через балкон' : delivery.quiet ? 'Без звонка в домофон' : 'Со звонком',
+      delivery.shop === WB
+        ? 'Самовывоз · Wildberries на карте'
+        : delivery.rope
+          ? 'Подъём через балкон'
+          : delivery.quiet
+            ? 'Без звонка в домофон'
+            : 'Со звонком',
       22,
       287,
       18,
@@ -349,13 +360,18 @@ function store() {
       hit(179, 533, 195, 54, () => {
         preferences[app].rope = true
       })
+    } else if (app === WB) {
+      text('ПВЗ Wildberries · самовывоз', 22, 556, 20, accent, 700)
+      text('Доставка через 2 игровых дня', 22, 612, 18, ink, 600)
     } else text('Самовывоз у входа в кв. 152', 22, 562, 20, accent, 700)
-    box(23, 609, 26, 26, 7, quiet ? accent : '#ccd4df')
-    if (quiet) text('✓', 36, 623, 21, white, 700, 'center')
-    text('Не звонить в домофон', 62, 623, 18, ink, 600)
-    hit(14, 597, 360, 51, () => {
-      preferences[app].quiet = !quiet
-    })
+    if (app !== WB) {
+      box(23, 609, 26, 26, 7, quiet ? accent : '#ccd4df')
+      if (quiet) text('✓', 36, 623, 21, white, 700, 'center')
+      text('Не звонить в домофон', 62, 623, 18, ink, 600)
+      hit(14, 597, 360, 51, () => {
+        preferences[app].quiet = !quiet
+      })
+    }
   }
   if (notice) text(notice, 195, 657, 16, '#b32336', 700, 'center')
   const label = delivery

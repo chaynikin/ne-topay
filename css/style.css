@@ -53,22 +53,7 @@ canvas,
     linear-gradient(90deg, #060708fa, #070708ab 32%, transparent 65%),
     radial-gradient(ellipse at 65% 50%, transparent 32%, #030304bb);
 }
-#cover {
-  position: fixed;
-  left: 7%;
-  top: 49%;
-  transform: translateY(-50%);
-  width: min(43vw, 76vh, 720px);
-}
-#logo {
-  position: relative;
-  width: 100%;
-  display: block;
-  height: auto;
-  margin: 5% 0 3%;
-}
 small,
-#sub,
 button,
 #place,
 #hint {
@@ -77,7 +62,6 @@ button,
   letter-spacing: 0.13em;
 }
 small,
-#headset,
 button,
 #place {
   display: flex;
@@ -95,16 +79,6 @@ small:before,
   background: #e13229;
   width: 34px;
   height: 3px;
-}
-#sub {
-  font-size: min(1.53vw, 2.7vh, 26px);
-  letter-spacing: 0.24em;
-  color: #dad5c9;
-}
-nav {
-  display: flex;
-  gap: 14px;
-  margin-top: 11%;
 }
 button,
 select {
@@ -142,13 +116,6 @@ svg {
   stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-#headset {
-  position: fixed;
-  bottom: 6%;
-  left: 7%;
-  font-size: 14px;
-  color: #bbb9b1;
 }
 #gear,
 #place {
@@ -285,30 +252,11 @@ article .red {
   gap: 6px;
 }
 @media (max-aspect-ratio: 1/1) {
-  #cover {
-    width: 85%;
-    top: 58%;
-  }
-  #sub {
-    font-size: 3vw;
-  }
   .intro #shade {
     background: linear-gradient(0deg, #050505f5, #07070799 53%, transparent 90%);
   }
 }
 @media (max-width: 700px), (max-height: 530px) {
-  nav {
-    gap: 8px;
-  }
-  nav button,
-  nav .red {
-    font-size: 11px;
-    height: 45px;
-    padding: 0 14px;
-  }
-  #headset {
-    font-size: 12px;
-  }
   #pad {
     width: 104px;
     height: 104px;
@@ -448,20 +396,6 @@ article select {
 .grade select {
   height: 30px;
 }
-#quick {
-  max-width: 414px;
-  background: #111418c9;
-  border-color: #95836175;
-  backdrop-filter: blur(8px);
-}
-#quick span {
-  display: block;
-  color: #dfcaa6;
-  font: bold 10px var(--type);
-  text-transform: uppercase;
-  letter-spacing: 0.18em;
-  margin: 0 0 8px 2px;
-}
 .steps {
   display: grid;
   grid-template-columns: 1.32fr 0.93fr 1fr 1fr;
@@ -513,47 +447,6 @@ article select {
   border-color: #cfad746b;
   background: #14181ce0;
   color: #e6c692;
-}
-@media (min-aspect-ratio: 1/1) {
-  #cover {
-    width: min(51vw, 92vh, 720px);
-  }
-  #logo {
-    max-width: min(43vw, 76vh, 720px);
-  }
-  nav {
-    margin-top: 7%;
-  }
-}
-@media (max-aspect-ratio: 1/1) {
-  #cover {
-    top: 54%;
-    width: 89%;
-    left: 5.5%;
-  }
-}
-@media (max-height: 500px) {
-  #headset {
-    display: none;
-  }
-  #quick span {
-    display: none;
-  }
-  #quick {
-    margin: 8px 0;
-    padding: 5px;
-  }
-  #cover {
-    max-height: 97dvh;
-    overflow-y: auto;
-    touch-action: pan-y;
-  }
-  nav {
-    margin-top: 4%;
-  }
-  #logo {
-    max-width: 65vh;
-  }
 }
 @media (max-width: 385px) {
   .grade {
@@ -1443,20 +1336,6 @@ body:has(#touch:not([hidden])) kbd {
 }
 
 /* Campaign */
-#prologue {
-  margin-top: 10px;
-  border: 0;
-  background: transparent;
-  height: 34px;
-  padding: 0;
-  color: #efdbb6;
-}
-#prologue span {
-  font-size: 11px;
-  color: #9cbecc;
-  text-transform: none;
-  letter-spacing: 1px;
-}
 #campaign {
   position: fixed;
   inset: 0;
@@ -1700,21 +1579,11 @@ body:has(:is(#screen, #desk, #atlas.open, #campaign):not([hidden])) #survival {
     font-size: 12px;
     padding: 9px;
   }
-  #prologue {
-    margin-top: 4px;
-  }
 }
 @media (max-height: 500px) {
   #survival {
     transform: translateX(-50%) scale(0.78);
     top: 4px;
-  }
-  #prologue {
-    margin: 0;
-    height: 24px;
-  }
-  #cover nav {
-    margin-top: 4%;
   }
 }
 @media (max-height: 710px) {
@@ -1943,7 +1812,6 @@ dialog,
 }
 #campaign small,
 dialog small,
-#prologue span,
 #roster span,
 #campaign p,
 #netStatus,
@@ -1986,8 +1854,7 @@ dialog h2,
 #screen #options #prefTabs [aria-selected='true'],
 #screen #options .steps [aria-pressed='true'],
 #desk button.chosen,
-#bookTabs button[aria-pressed='true'],
-#quick .steps [aria-pressed='true'] {
+#bookTabs button[aria-pressed='true'] {
   background: linear-gradient(115deg, #752219, #371a17);
   border-color: #ef5544;
   color: #fff3e5;
@@ -2486,19 +2353,8 @@ html:not(.touch) #mapKey,
   overflow-y: auto;
   top: 50%;
 }
-.touch #cover :is(#online, #prologue, nav button) {
-  min-height: 44px;
-  font-size: 14px;
-}
-.touch #cover nav button {
-  padding: 0 10px;
-  letter-spacing: 0.05em;
-}
 .touch #cover #prologue {
   font-size: 15px;
-}
-.touch #cover #quick button {
-  font-size: 12px;
 }
 @media (max-width: 370px) {
   .touch #survival #squadKey {
@@ -2512,9 +2368,6 @@ html:not(.touch) #mapKey,
 @media (max-height: 620px) and (orientation: portrait) {
   .touch #hud #hint {
     top: 52% !important;
-  }
-  .touch #headset {
-    display: none;
   }
 }
 
@@ -2564,4 +2417,42 @@ html:not(.touch) #mapKey,
 }
 #campaign article:has(.portrait) header {
   flex-wrap: nowrap;
+}
+
+#home #cover {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  gap: 14px;
+  width: min(84vw, 350px);
+}
+#home #cover button,
+#mode > button {
+  width: 100%;
+  margin: 0;
+  height: clamp(48px, 8vh, 64px);
+  font-size: clamp(14px, 3.6vw, 19px);
+}
+#home #start {
+  font-size: 25px;
+}
+#config {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
+  width: 50px;
+  height: 50px;
+  padding: 0;
+}
+#config svg {
+  width: 28px;
+  height: 28px;
+}
+#mode {
+  width: min(92vw, 414px);
+}
+#mode > button {
+  margin-top: 12px;
+  padding: 0 8px;
 }

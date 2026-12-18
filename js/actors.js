@@ -1,3 +1,6 @@
+import { WB } from './delivery.js'
+import { grannyPosition } from './pursuit.js'
+import { flight, hallway, resident, treadY, walk } from './stairs.js'
 import { character, football } from './characters.js'
 import { order } from './ui.js'
 import { room as network, occupied } from './coop.js'
@@ -5,7 +8,7 @@ import { zone } from './sync.js'
 import { T } from './vendor/three.js'
 import { game as g, team, displayTeam, level, night, outage } from './campaign.js'
 import { playerState as p, interior as h, session } from './state.js'
-import { scene, cam, r, comp, tier, clock, skyDome } from './main.js'
+import { scene, warnPlayer, tone, cam, r, comp, tier, clock, skyDome } from './main.js'
 import { entranceHandles, floors, entrances, riding, stadiumPoint } from './world.js'
 import { homes } from './apartments.js'
 
@@ -136,9 +139,10 @@ function init() {
       }
     }),
     ball: football(),
+    pitch: football(),
     crowd: [character('rose', true), character('lilac', true)],
     visitors: new Map(),
-    dust: particles(140, 1.7, 0.019, 0xd7bf9c),
+    dust: [0, 1].map(() => particles(85, 1, 0.014, 0xd7bf9c)),
     fire: particles(250, 4, 0.087, 0xffb548),
     trash: box(0x285450, 0.62, 0.48, 0.54),
     loot: box(0xc58932, 0.27, 0.15, 0.19),
@@ -309,15 +313,15 @@ function drawSquad(room) {
   }
 }
 export function mirrorPlayer(show) {
-  if (!actors || !g.active || h.flatWorld) return
+  if (!actors || !g.active) return
   const actor = actors.standing[g.id]
   if (show) {
     actor.pose(clock, p.speed ? (p.sprinting ? 1.4 : 1) : 0, p.crouching, !!g.jump)
-    put(scene, actor, p.x, p.y, p.z, cam.rotation.y + Math.PI)
+    put(h.flatWorld?.scene || scene, actor, p.x, p.y, p.z, cam.rotation.y + Math.PI)
   } else actor.visible = false
 }
 function granny(dt, room) {
-  const out = g.away || g.patrol || g.decoy || g.stars === 4 || g.event?.type === 'hold'
+  const out = g.chase || g.away || g.patrol || g.decoy || g.stars === 4 || g.event?.type === 'hold'
   if (patrol) patrol.base.visible = false
   const base = homes.get(152)
   if (!base) return
@@ -333,46 +337,21 @@ function granny(dt, room) {
     lamp.position.set(-0.3, 0.95, 0.25)
     patrol.base.add(lamp)
   }
-  let x = -0.49,
-    y = 16.5,
-    z = entrances[2] - 6.38,
-    angle = -1.57
-  if (g.away) {
-    x = 16
-    y = 0
-    z = -13
-    angle = 3
-  } else if (g.decoy) {
-    x = 4.35
-    y = 12
-    z = entrances[2] + 0.7
-  } else if (g.stars === 4) {
-    x = 4.38
-    y = 0
-    z = entrances[2] - 0.7
-  } else if (g.patrol > 0) {
-    const path = [
-      [0, 13.5, -6.38],
-      [0, 13.5, -0.85],
-      [3.85, 15, -0.85],
-      [3.85, 15, 0.85],
-      [0, 16.5, 0.85],
-      [0, 16.5, -6.38],
-    ]
-    const step = Math.max(0, 5 - g.patrol / 3),
-      idx = Math.floor(step),
-      a = path[idx],
-      b = path[idx + 1]
-    const pos = a.map((v, i) => v + (b[i] - v) * (step - idx))
-    x = pos[0]
-    y = pos[1]
-    z = entrances[2] + pos[2]
-    angle = Math.atan2(b[0] - a[0], b[2] - a[2])
+  const position = grannyPosition()
+  const { x, y, z, angle } = position || { x: 0, y: 13.5, z: entrances[2] - 6.38, angle: 0 }
+  if (g.chase && position.zone === zone() && lastWarning !== g.chase.shout) {
+    lastWarning = g.chase.shout
+    warnPlayer()
   }
-  if (out && (g.away || p.entrance === 2)) {
-    if (g.event?.type === 'hold') x = -0.62 + 0.06 * Math.sin(clock * 7)
-    put(scene, patrol.base, x, y, z, angle)
-    patrol.pose(dt, clock, g.patrol ? 1 : 0, 1, 0)
+  if (out && position.zone === zone()) {
+    put(room?.scene || scene, patrol.base, x, position.zone === 2 ? treadY(y) : y, z, angle)
+    const moving = g.chase ? g.chase.moving : g.patrol > 0 && g.patrol <= 15
+    patrol.pose(dt, clock, moving ? 1 : 0, 1, 0)
+    const step = Math.floor(clock * (g.chase ? 3.8 : 2.2))
+    if (moving && lastStep !== step) {
+      lastStep = step
+      tone('danger', 109, 0.2, 0.19 / (1 + Math.hypot(x - p.x, y - p.y, z - p.z) * 0.25), 'triangle', 38)
+    }
   }
   if (g.id === 3 && !g.away) {
     actors.thermal.opacity = p.thermalUntil > clock ? 0.67 + 0.16 * Math.sin(clock * 8) : 0.36
@@ -388,6 +367,9 @@ function granny(dt, room) {
       put(scene, actors.aura, x, y, z, angle)
   }
 }
+let lastShake = 0,
+  lastStep = -1,
+  lastWarning = 0
 export function drawActors(dt) {
   if (!g.active) return
   if (!actors) {
@@ -405,13 +387,32 @@ export function drawActors(dt) {
   drawSquad(room)
   drawFriends(dt, room)
   granny(dt, room)
+  if (g.shake > lastShake) {
+    for (const delay of [0, 320, 640, 960])
+      setTimeout(() => {
+        if (session.paused && !network.live) return
+        for (const [freq, decay, volume] of [
+          [178, 0.55, 0.17],
+          [564, 0.78, 0.14],
+          [1437, 0.48, 0.1],
+          [3021, 0.17, 0.06],
+        ])
+          tone('danger', freq, decay, volume)
+        setTimeout(() => tone('danger', 564, 0.48, 0.05), 84)
+      }, delay)
+  }
+  lastShake = g.shake
   if (room) {
     apartmentWeather(room)
     room.fill.intensity = outage() ? 0.045 : night() ? 0.38 : room.num === 145 ? 0.61 : 1.04
     if (room.num === 152) {
       if (g.mess > 15) put(room.scene, actors.mess, 9.3, 0, 4.5)
       if (g.mess > 70) put(room.scene, actors.vermin, 3.5 + 0.25 * Math.sin(clock * 3), 0, 3)
-      if (g.shake) put(room.scene, actors.dust, p.x, 1 + g.shake * 1.6, p.z - 1)
+      if (g.shake)
+        [2.95, 14.43].forEach((x, i) => {
+          const dust = put(room.scene, actors.dust[i], x, 0.64 + 0.06 * Math.sin(clock * 51), 0.37)
+          dust.scale.set(i ? 3.8 : 2.2, 0.64, 0.31)
+        })
       if (g.trash) put(room.scene, actors.bags, 5.23, 0, 11.97)
       if (g.wall) put(room.scene, actors.wall, 4.57, 0, 11.98)
       if (g.fire) {
@@ -419,6 +420,11 @@ export function drawActors(dt) {
         a.scale.setScalar(1 + (g.fire % 2))
       }
     }
+  }
+  if (p.out && g.pitch) {
+    const b = g.pitch
+    put(scene, actors.pitch, stadiumPoint[0] + b.x, b.y, stadiumPoint[1] + b.z)
+    actors.pitch.rotation.set(b.spinX, 0, b.spinZ)
   }
   if (g.ballTime)
     put(
@@ -441,29 +447,31 @@ export function drawActors(dt) {
     return put(scene, m, x, y, z, angle)
   }
   let inspector
-  if (g.event && ['police', 'inspector', 'neighbor'].includes(g.event.type)) {
-    const neighbor = g.event.type === 'neighbor'
-    inspector = visitor(
-      neighbor ? 'drill' : g.event.type,
-      neighbor ? 3.8 : 0.1,
-      neighbor ? p.y : 16.5,
-      neighbor ? p.z : origin - 6.38,
-      -1.57,
-    )
-  } else if (order && order.time <= 3 && !order.rope) {
-    visitor(
-      order.shop === 0 ? 'pizza' : 'grocery',
-      0.18,
-      16.5,
-      origin - 6.38 + order.time,
-      order.time ? Math.PI : -1.57,
-      order.time ? 1 : 0,
-    )
-  }
   if (!room && p.entrance === 2 && !p.out) {
-    if (Math.abs(p.floor - 3) <= 1) visitor('lyuba', 0.38, 7.5, origin - 5.85, 0.12)
-    if (Math.abs(p.floor - 7) <= 1 && g.event?.type !== 'neighbor')
-      visitor('drill', 0.24, 19.5, origin - 5.8, g.drill ? -1.57 : 0.26)
+    const visit = (id, pos, moving) => visitor(id, pos.x, treadY(pos.y), origin + pos.z, pos.angle, moving ? 1 : 0)
+    for (const [id, floor] of [
+      ['lyuba', 3],
+      ['drill', 7],
+    ]) {
+      const stopped = id === 'drill' && g.event?.type === 'neighbor'
+      const pos = stopped ? g.event.spot : resident(floor, g.elapsed)
+      if (pos && Math.abs(pos.y - p.y) < 5) {
+        const actor = visit(id, pos, !stopped && pos.moving)
+        if (stopped) inspector = actor
+      }
+    }
+    const approach = [...flight(5).slice(4), hallway(6)]
+    if (['police', 'inspector'].includes(g.event?.type)) {
+      const duration = g.event.type === 'police' ? 60 : 15
+      const t = (duration - g.event.left) / 5
+      inspector = visit(g.event.type, walk(approach, t), t < 1)
+    }
+    if (order && order.shop !== WB && !order.rope && order.time <= 6) {
+      // Leave space beside the door for an overlapping inspection.
+      const spot = walk(approach, 1 - order.time / 6)
+      if (inspector && spot.z < -5.3) spot.x += 0.53 * Math.min(1, -5.3 - spot.z)
+      visit(order.shop === 0 ? 'pizza' : 'grocery', spot, order.time)
+    }
   }
   if (!room && p.out && order?.rope && order.time <= 3)
     visitor(order.shop === 0 ? 'pizza' : 'grocery', 14.8, 0, origin, -1.57)

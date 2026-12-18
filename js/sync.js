@@ -1,9 +1,11 @@
+import { WB, shippingTime, pickupNotice, atPickup } from './delivery.js'
 import { game as g, fastOK, outage } from './campaign.js'
 import { room, sendHost, mine, votes } from './coop.js'
 import { playerState as p, interior as h } from './state.js'
 import { homes } from './apartments.js'
 import { cam } from './main.js'
-import { doors, lobbyLeaves, swing, cars, riding } from './world.js'
+import { kickBall } from './pitch.js'
+import { mapBuildings, stadiumPoint, doors, lobbyLeaves, swing, cars, riding } from './world.js'
 import {
   order,
   messages,
@@ -39,6 +41,7 @@ function pose() {
     item: p.equipped,
     beam: p.torch,
     busy: !!g.task,
+    hidden: !!h.resting?.closet,
     ride: riding(),
   }
 }
@@ -281,6 +284,10 @@ function apply(player, changes) {
       if (type === 'take' && list.includes(v)) list.splice(list.indexOf(v), 1)
     }
     if (type === 'order') {
+      if (room.host && order?.shop === WB && !order.time) {
+        const pos = room.poses.get(player.id)
+        if (!pos || !atPickup(pos, mapBuildings)) continue
+      }
       if (v === null && order?.time === 0) {
         restoreOrder(null)
         if (sheet === 'collect') closeSheet()
@@ -288,13 +295,14 @@ function apply(player, changes) {
         v &&
         Array.isArray(v.food) &&
         v.food.length <= 10 &&
-        v.food.every((id) => Object.hasOwn(catalog, id)) &&
+        v.food.every((id) => Object.hasOwn(catalog, id) && catalog[id].shop === v.shop) &&
         Number.isFinite(v.time) &&
         Number.isInteger(v.shop) &&
         v.shop >= 0 &&
         v.shop <= 4
       ) {
-        if (!order && player.role === 0) restoreOrder({ ...v, time: bounded(v.time, 12) })
+        if (!order && player.role === 0)
+          restoreOrder({ ...v, time: v.shop === WB ? shippingTime : bounded(v.time, 12) })
         else if (order) {
           order.quiet = !!v.quiet
           if (!order.time) {
@@ -330,6 +338,10 @@ function apply(player, changes) {
           mode: c.h === (v - 1) * 3 ? 'opening' : 'closing',
         })
     }
+    if (type === 'kick' && room.host && g.pitch) {
+      const q = room.poses.get(player.id)
+      if (q?.zone === 'street') kickBall(g.pitch, q.x - stadiumPoint[0], q.z - stadiumPoint[1], q.yaw, true)
+    }
     if (type === 'failed' && player.role === 0 && g.event?.type === 'neighbor')
       finish('Сосед позвонил родителям.')
   }
@@ -340,6 +352,9 @@ function send(patch) {
 }
 export function callLift(index, target, rider) {
   send([['lift', index, target, rider]])
+}
+export function requestKick() {
+  send([['kick']])
 }
 export function failedTask() {
   send([['failed']])
@@ -368,8 +383,9 @@ function receive(data, ack) {
   ])
     if (!same(dest, source)) dest.splice(0, dest.length, ...source)
   if (w.order?.time === 0 && order?.time !== 0) {
-    const text = w.order.rope ? 'Заказ на балконе №152' : 'Заказ у входной двери №152'
-    messages.push(['Курьер', text, 1])
+    const wb = w.order.shop === WB
+    const text = wb ? pickupNotice : w.order.rope ? 'Заказ на балконе №152' : 'Заказ у входной двери №152'
+    messages.push([wb ? 'Wildberries' : 'Курьер', text, 1])
     say(text)
   }
   if (!w.order && sheet === 'collect') closeSheet()

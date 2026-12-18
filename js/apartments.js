@@ -1,6 +1,8 @@
+import { WB } from './delivery.js'
 import { room as network } from './coop.js'
 import { game, outage, addNoise } from './campaign.js'
 import { hoist } from './gameplay.js'
+import { mirrorPlayer } from './actors.js'
 import { buildGranny } from './granny.js'
 import { streetView } from './street.js'
 import { glazing, aimWindows, moveWindows, obstructs } from './windows.js'
@@ -43,7 +45,6 @@ import {
   spot,
   halo,
   dynamic,
-  knock,
   bells,
   door as entranceDoor,
   keyCylinders,
@@ -130,7 +131,14 @@ function threshold() {
   }
   if (facing < 0.48 * distance) return null
   if (num === 152 && interior.locked152) return lockedPrompt()
-  if (inside && num === 152 && order?.time === 0 && !order.rope && cam.rotation.x < -0.59)
+  if (
+    inside &&
+    num === 152 &&
+    order?.time === 0 &&
+    order.shop !== WB &&
+    !order.rope &&
+    cam.rotation.x < -0.59
+  )
     return ['Забрать заказ', () => showSheet('collect')]
   return inside
     ? ['Выйти на площадку · ' + (num === 152 ? 6 : 5) + ' этаж', () => transition(0)]
@@ -509,6 +517,11 @@ function bakeRoom(g) {
 function movable(g) {
   bakeRoom(g)
   dynamic(g)
+}
+
+export function ensureFlat(num) {
+  if (!homes.has(num)) homes.set(num, makeFlat(num))
+  return homes.get(num)
 }
 
 function makeFlat(num) {
@@ -1623,9 +1636,7 @@ function makeFlat(num) {
       y = h * 0.5
     furnish(X, Z + depth / 2, w, depth)
     shell(X, y, Z + depth / 2 + 0.063, w, h, depth - 0.126, PI, frame)
-    const rt = comp.renderTarget1.clone()
-    const mirror = (home.mirror = { rt, width, height, left, y, Z, doors: [], time: -1 })
-    const reflector = new T.MeshBasicMaterial({ map: rt.texture, color: old ? 0xccc2ad : 0xd3dcdf })
+    const mirror = (home.mirror = { height, y, doors: [] })
     const pitch = width / 3
     for (let i = 0; i < 3; i++) {
       const cx = left + (i + 0.5) * pitch,
@@ -1674,9 +1685,8 @@ function makeFlat(num) {
       const prev = drawing.root,
         pivot = group(cx, y, track)
       drawing.root = pivot
-      const face = obj(new T.PlaneGeometry(pitch - 0.044, height - 0.052), reflector, 0, 0, -0.009)
+      const face = mirrorSurface(pitch - 0.044, height - 0.052, -0.009)
       face.rotation.y = PI
-      dynamic(face)
       for (const a of [-1, 1]) {
         box((a * (pitch - 0.025)) / 2, 0, 0, 0.025, height, 0.029, trim)
         box(0, (a * (height - 0.026)) / 2, 0, pitch, 0.026, 0.029, trim)
@@ -1692,7 +1702,7 @@ function makeFlat(num) {
       for (const d of mirror.doors)
         box(X, y + a * (height / 2 + 0.005), d.track, w - 0.014, 0.01, 0.029, trim)
     }
-    for (const d of mirror.doors) slideMirror(mirror, d)
+    for (const d of mirror.doors) slideMirror(d)
     if (!old)
       target(
         X,
@@ -1754,8 +1764,19 @@ function makeFlat(num) {
     })
   }
   zone('bath')
+  function mirrorSurface(w, h, z) {
+    const rt = comp.renderTarget1.clone()
+    rt.texture.repeat.x = -1
+    rt.texture.offset.x = 1
+    const material = new T.MeshBasicMaterial({ color: old ? 0xccc2ad : 0xd3dcdf })
+    const face = obj(new T.PlaneGeometry(w, h), material, 0, 0, z)
+    dynamic(face)
+    ;(home.reflections ??= []).push({ face, rt, w, h })
+    return face
+  }
   function vanityMirror(x, y, z, angle, w, height) {
     at(x, y, z, angle, () => {
+      if (!old) mirrorSurface(w - 0.084, height - 0.084, 0.034)
       rounded(0, 0, 0, w, height, 0.039, metal)
       mould(0, 0, 0.027, w, height, 0.038, 0.029, old ? walnut : cream)
       mould(0, 0, 0.032, w - 0.076, height - 0.076, 0.009, 0.012, old ? brass : metal)
@@ -3381,7 +3402,7 @@ function makeFlat(num) {
     bar(9.696, 1.281, -2.1, 10.085, 1.269, -2.1, 0.033, walnut)
   }
   function readyParcel(rope) {
-    return !old && order?.time === 0 && order.rope === rope
+    return !old && order?.time === 0 && order.shop !== WB && order.rope === rope
   }
   const ropeAction = () => (readyParcel(true) ? hoist() : transition(old ? 152 : 145, true))
   if (old) {
@@ -3623,31 +3644,13 @@ function makeFlat(num) {
       )
       box(17.5, 1.824, Z, 0.016, 0.828, 1.091, print)
     }
-    // Worn plaster above Granny's reach. The same coordinates lie in the guys' room.
-    spot(14.479, 2.83, 6.687, 0.921, 0.844, 0x331806, 0.42).rotation.x = PI / 2
-    for (let i = 0; i < 27; i++)
-      oval(
-        14.479 + rnd() * 0.413 - 0.21,
-        2.834,
-        6.687 + rnd() * 0.417 - 0.21,
-        0.011 + rnd() * 0.041,
-        0.007,
-        0.023,
-        0x966d49,
-      )
-    at(14.478, 0.014, 6.687, 0, () => {
-      home.broom = drawing.root
-      bar(0, 0.08, 0, 0, 2.406, 0, 0.027, oak)
-      box(0, 0.074, 0, 0.524, 0.087, 0.153, oak)
-      for (let j = -7; j <= 7; j++) bar(j * 0.033, 0.046, -0.124, j * 0.033, 0.046, 0.124, 0.019, 0xbfb5a1)
+    // Pipe wrench pivots with the right hand at the bedroom radiator.
+    at(0, 0, 0, 0, () => {
+      home.wrench = drawing.root
+      bar(0, 0, -0.07, 0, -0.16, 0.39, 0.021, metal)
+      box(0, -0.16, 0.39, 0.13, 0.052, 0.07, metal)
+      for (const s of [-1, 1]) box(s * 0.05, -0.18, 0.425, 0.027, 0.055, 0.065, metal)
       movable(drawing.root)
-    })
-    target(14.479, 2.785, 6.687, 1.18, 0.21, 1.18, 'Постучать шваброй в потолок', () => {
-      if (interior.distraction || home.walk) return say('Бабушка у телефона')
-      home.bang = 1.22
-      knock(true)
-      buzz([65, 100, 62, 125, 82])
-      say('Сверху затихли шаги')
     })
   } else {
     // Full-height bunk frame with safety rail and ladder.
@@ -4275,7 +4278,8 @@ function makeFlat(num) {
     home.granny = character.base
     home.poseGranny = character.pose
     home.granny.rotation.y = PI / 2
-    roomScene.add(home.granny, home.broom)
+    character.hand.add(home.wrench)
+    roomScene.add(home.granny)
     home.walk = interior.distraction ? Math.min(3, (35 - interior.distraction) * 0.412) : 0
   }
   // Lights are always rooted in the active scene, even when furniture is culled.
@@ -4336,26 +4340,23 @@ function makeFlat(num) {
         light.shadow.needsUpdate = prefs.shadows
       }
     if (home.glass) home.glass.last = -1
-    const m = home.mirror,
-      res = [104, 176, 320, 480][tier]
-    m.rt.setSize(Math.round((res * m.width) / m.height), res)
-    m.time = -1
+    for (const { face, rt, w, h } of home.reflections) {
+      const res = tier === 3 ? 512 : 320
+      if (tier >= 2) rt.setSize(Math.round((res * w) / h), res)
+      else rt.dispose()
+      face.material.map = tier >= 2 ? rt.texture : null
+      face.material.needsUpdate = true
+    }
   }
   home.quality()
   drawing.root = save
   return home
 }
 
-function slideMirror(m, d) {
+function slideMirror(d) {
   const t = d.t * d.t * (3 - 2 * d.t)
   const x = d.cx + d.dir * (d.pitch - Math.min(0.179, d.pitch * 0.19)) * t
   d.pivot.position.x = x
-  const { position, uv } = d.face.geometry.attributes
-  for (let i = 0; i < 4; i++) {
-    // Front-facing plane is rotated by pi. Sample the unbroken world-space panorama.
-    uv.setXY(i, (x - position.getX(i) - m.left) / m.width, 0.5 + position.getY(i) / m.height)
-  }
-  uv.needsUpdate = true
 }
 
 function advanceFurnishings(h, dt) {
@@ -4364,7 +4365,7 @@ function advanceFurnishings(h, dt) {
   for (const d of m.doors) {
     if (d.t === d.goal) continue
     d.t = clamp(d.t + Math.sign(d.goal - d.t) * dt * 1.29, 0, 1)
-    slideMirror(m, d)
+    slideMirror(d)
     if (d.t === d.goal) sound(117, 0.103, 0.071, 'triangle', 60)
   }
   if (h.studio) moveBed(h.studio.bed, dt)
@@ -4743,8 +4744,7 @@ function transition(num, rope = false) {
       waterVolume(0)
       if (!num) leaveFlat()
       else {
-        if (!homes.has(num)) homes.set(num, makeFlat(num))
-        interior.flatWorld = homes.get(num)
+        interior.flatWorld = ensureFlat(num)
         interior.flatWorld.scene.add(cam)
         comp.passes[0].scene = interior.flatWorld.scene
         playerState.x = rope ? 9.741 : 4.57
@@ -5027,20 +5027,20 @@ function updateGranny(h, dt) {
   const heading = travel ? Math.atan2((c - a) * distance, (d - b) * distance) : h.walk ? PI : PI / 2
   const turn = heading - g.rotation.y
   g.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 11))
-  if (game.active && game.seconds < 90 && !travel && !interior.distraction && !game.shake) {
+  if (game.shake && !game.chase) {
+    g.position.set(14.48, 0, 1.08)
+    g.rotation.y = PI
+  } else if (game.active && game.seconds < 90 && !travel && !interior.distraction && !game.shake) {
     g.position.set(2.43, 0, 2.64)
     g.rotation.y = -Math.PI / 2
   }
   g.visible = Math.hypot(g.position.x - playerState.x, g.position.z - playerState.z) > 0.385
-  if (game.away || game.patrol || game.stars === 4 || game.event?.type === 'hold') g.visible = false
+  if (game.chase || game.decoy || game.away || game.patrol || game.stars === 4 || game.event?.type === 'hold')
+    g.visible = false
   h.ringer.intensity = interior.distraction && travel && Math.sin(clock * 14) > 0 ? 2.5 : 0
-  if (game.shake) h.bang = game.shake
-  h.bang = Math.max(0, (h.bang || 0) - dt)
-  const strike = Math.sin((h.bang * PI * 3) / 1.22) ** 2
-  h.poseGranny(dt, clock, h.walk, distance, strike)
-  h.broom.position.set(14.478, 0.014 + 0.424 * strike, 6.687)
-
-  h.broom.visible = true
+  h.wrench.visible = !!game.shake && !game.chase
+  const strike = h.wrench.visible ? Math.cos(((1.1 - game.shake) * PI) / 0.32) ** 2 : 0
+  h.poseGranny(dt, clock, h.wrench.visible ? 0 : h.walk, distance, strike, h.wrench.visible)
   if (interior.flatWorld === h) {
     h.pendulum.rotation.z = 0.27 * Math.sin(clock * PI)
     const beat = Math.floor(clock)
@@ -5050,7 +5050,6 @@ function updateGranny(h, dt) {
       h.lastBeat = beat
     }
   }
-  if (h.bang) cam.position.y += Math.sin(clock * 52) * (playerState.calm > clock ? 0.002 : 0.012)
 }
 
 let tune = 0
@@ -5087,7 +5086,7 @@ function tickHome(dt, elapsed) {
   slideChairs(dt)
   advanceLocks(dt)
   const step = Math.min(elapsed, 0.5)
-  if ((!network.live || network.host) && order?.time) {
+  if ((!network.live || network.host) && order?.time && order.shop !== WB) {
     order.time = Math.max(0, order.time - step)
     if (!order.time) {
       game.fast = false
@@ -5127,6 +5126,15 @@ function tickHome(dt, elapsed) {
   }
   const granny = homes.get(145)
   if (granny) updateGranny(granny, step)
+  if (network.host)
+    for (const home of homes.values()) {
+      if (home === interior.flatWorld) continue
+      for (const d of home.leaves)
+        if (d.p !== d.goal) {
+          d.p = d.goal
+          pose(d)
+        }
+    }
   if (!interior.flatWorld) return
   playerState.reach = Math.max(0, playerState.reach - dt * 2.05)
   advanceFurnishings(interior.flatWorld, dt)
@@ -5175,48 +5183,54 @@ function tickHome(dt, elapsed) {
   }
 }
 
-function wardrobeReflection(h) {
-  const m = h.mirror,
-    { rt, left, width, height, y: cy } = m
-  const plane = m.Z + 0.06,
-    view = cam.position,
-    dist = plane - view.z
-  if (dist < 0.085 || view.z < 6.5 || cam.getWorldDirection(new V()).z < -0.78) return
-  const sameView = m.eye?.distanceToSquared(view) < 0.00016
-  if (m.time >= 0 && clock - m.time < (sameView ? 0.115 : [0.14, 0.075, 0.032, 0.015][tier])) return
-  ;(m.eye ??= new V()).copy(view)
-  m.time = clock
-  // Off-axis frustum spanning the entire cabinet. It looks toward -Z, so screen
-  // right is +X. No texture transform or vertical inversion is needed.
-  const eye = reflectionCam,
-    near = dist + 0.099,
-    k = near / dist
-  eye.position.set(view.x, view.y, plane + dist)
-  eye.rotation.set(0, 0, 0)
-  eye.projectionMatrix.makePerspective(
-    (left - view.x) * k,
-    (left + width - view.x) * k,
-    (cy + height / 2 - view.y) * k,
-    (cy - height / 2 - view.y) * k,
-    near,
-    40,
-  )
-  eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert()
-  const prev = r.getRenderTarget(),
-    visible = arms.visible,
+// Each sliding track has its own plane. Project its actual corners from
+// the reflected eye, so sliding a panel never stretches the image.
+function apartmentReflections(h) {
+  const view = cam.position,
+    eye = reflectionCam
+  const forward = cam.getWorldDirection(new V())
+  const previous = r.getRenderTarget(),
     auto = r.shadowMap.autoUpdate
-  for (const d of m.doors) d.pivot.visible = false
-  arms.visible = false
-  r.shadowMap.autoUpdate = false
+  const hidden = [arms, sparkles, ...h.reflections.map((m) => m.face)]
+  const visible = hidden.map((o) => o.visible)
+  let started = false
   try {
-    r.setRenderTarget(rt)
-    r.clear()
-    r.render(h.scene, eye)
+    for (const { face, rt, w, h: height } of h.reflections) {
+      const centre = face.getWorldPosition(new V())
+      const offset = view.clone().sub(centre)
+      const dist = -offset.z
+      if (dist < 0.04 || dist > 6 || offset.dot(forward) > (w + height) / 2) continue
+      if (Math.abs(offset.x) > w / 2 + dist * 2.5) continue
+      if (!started) {
+        started = true
+        hidden.forEach((o) => (o.visible = false))
+        mirrorPlayer(true)
+        r.shadowMap.autoUpdate = false
+      }
+      eye.position.set(view.x, view.y, centre.z + dist)
+      eye.rotation.set(0, 0, 0)
+      const near = dist + 0.005,
+        k = near / dist
+      eye.projectionMatrix.makePerspective(
+        (-offset.x - w / 2) * k,
+        (-offset.x + w / 2) * k,
+        (-offset.y + height / 2) * k,
+        (-offset.y - height / 2) * k,
+        near,
+        40,
+      )
+      eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert()
+      r.setRenderTarget(rt)
+      r.clear()
+      r.render(h.scene, eye)
+    }
   } finally {
-    for (const d of m.doors) d.pivot.visible = true
-    arms.visible = visible
-    r.shadowMap.autoUpdate = auto
-    r.setRenderTarget(prev)
+    if (started) {
+      mirrorPlayer(false)
+      hidden.forEach((o, i) => (o.visible = visible[i]))
+      r.shadowMap.autoUpdate = auto
+      r.setRenderTarget(previous)
+    }
   }
 }
 
@@ -5331,11 +5345,11 @@ function renderFlat(dt) {
     }
     h.led.color.set(interior.consoleOn ? 0x83ceff : 0x152940)
     h.soundbarLED.color.set(interior.tvOn ? 0x82d6ff : 0x46525b)
-    h.packet.visible = order?.time === 0
+    h.packet.visible = order?.time === 0 && order.shop !== WB
     if (h.packet.visible) h.packet.position.set(order.rope ? 9.897 : 4.547, 0, order.rope ? -1.916 : 12.011)
   }
   if (h.glass) glassView(h)
-  if (h.mirror && !interior.resting) wardrobeReflection(h)
+  if (tier >= 2 && !interior.resting?.closet) apartmentReflections(h)
   if (audio) {
     hum.gain.value = session.paused ? 0 : old && interior.crtOn ? 0.039 : 0.009
     wind.gain.setTargetAtTime(

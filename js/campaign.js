@@ -20,7 +20,7 @@ export const team = [
   ['Борик', 'Тихий шаг и быстрый бег', 'Быстрее голодает', 'Тихий бег и быстрый подъём', 0x1e2735],
 ]
 // Reference photo order, independent of save slots and MQTT role IDs.
-export const displayTeam = [5, 4, 1, 3, 2, 0].map(role => [role, ...team[role]])
+export const displayTeam = [5, 4, 1, 3, 2, 0].map((role) => [role, ...team[role]])
 export const game = { active: false }
 export const saveKey = 'zvezda.campaign.v1'
 export function read(key) {
@@ -60,6 +60,7 @@ export function fresh(selected, pace, mode) {
     event: null,
     task: null,
     patrol: 0,
+    chase: null,
     away: 0,
     decoy: 0,
     bang: 0,
@@ -104,6 +105,7 @@ export const fastOK = () =>
   game.noise <= 2 &&
   !game.event &&
   !game.patrol &&
+  !game.chase &&
   !game.task &&
   !game.stuck &&
   !game.ending &&

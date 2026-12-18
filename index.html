@@ -22,29 +22,21 @@
     <div id="shade"></div>
     <div id="home" inert>
       <div id="cover">
-        <small>Звёздная, 22 &nbsp; / &nbsp; Подъезд 3</small>
-        <canvas id="logo" width="1600" height="340" aria-label="НЕ ТОПАЙ!"></canvas>
-        <div id="sub">100 дней на Звёздной</div>
-        <nav>
-          <button class="red" id="start" disabled>
-            <svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 4L20 12 6 20Z" /></svg>Играть</button
-          ><button id="config" disabled>
-            <svg><use href="#cog" /></svg>Настройки
-          </button>
-        </nav>
-        <button id="online">Кооператив (до 6 игроков)</button>
-        <button id="prologue">Предыстория <span> / kokogram ↗</span></button>
-        <div class="grade" id="quick">
-          <span>Графика</span>
-          <div class="steps" role="group" aria-label="Графика"></div>
-        </div>
+        <button class="red" id="start" disabled>Играть</button>
+        <button id="prologue">Предыстория</button>
       </div>
-      <div id="headset">
-        <svg viewBox="0 0 24 24">
-          <path d="M3 16v-4a9 9 0 0118 0v4M3 15q0-2 2-2h2v8H5q-2 0-2-2zM21 15q0-2-2-2h-2v8h2q2 0 2-2z" /></svg
-        >Рекомендуем играть в наушниках
-      </div>
+      <button id="config" aria-label="Настройки" disabled>
+        <svg aria-hidden="true"><use href="#cog" /></svg>
+      </button>
     </div>
+    <dialog id="mode" aria-labelledby="modeTitle">
+      <header>
+        <h2 id="modeTitle">Режим игры</h2>
+        <button aria-label="Назад" id="closeMode">×</button>
+      </header>
+      <button class="red" id="solo">Одиночная игра</button>
+      <button id="online">Кооператив (до 6 игроков)</button>
+    </dialog>
     <div id="hud" hidden>
       <canvas
         id="radar"
