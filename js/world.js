@@ -345,6 +345,7 @@ function obj(g, m, x, y, z) {
     g,
     m.isMaterial ? m : (mats[m] ??= new T.MeshStandardMaterial({ color: m, roughness: 0.72 })),
   )
+  if (!m.isMaterial) o.userData.paint = true
   o.position.set(x, y, z)
   drawing.root.add(o)
   o.receiveShadow = true
@@ -383,19 +384,31 @@ function bar(x, y, z, X, Y, Z, s, m) {
   return o
 }
 
+const instancePaint = new T.MeshStandardMaterial({ roughness: 0.72 })
+
 function batch(g) {
   g.updateWorldMatrix(true, true)
   let inv = g.matrixWorld.clone().invert(),
     bins = {}
   g.traverse((o) => {
-    if (o.isMesh && !o.material.transparent && !o.userData.move)
-      (bins[o.geometry.id + '-' + o.material.id] ??= []).push(o)
+    if (!o.isMesh || o.isInstancedMesh || o.userData.move) return
+    if (o.material.transparent && o.material !== passengerGlass) return
+    const paint = o.userData.paint && (g === yard || g === arcade || g.parent === yard)
+    // Separate small fittings so Ultra-Low can still cull them independently.
+    const small = paint && g.parent === yard && Math.max(o.scale.x, o.scale.y, o.scale.z) < 1.6
+    const key = o.geometry.id + (small ? '-detail' : '') + '-' + (paint ? 'paint' : o.material.id)
+    ;(bins[key] ??= []).push(o)
   })
-  for (let a of Object.values(bins)) {
+  for (let [key, a] of Object.entries(bins)) {
     if (a.length < 2) continue
-    let mesh = new T.InstancedMesh(a[0].geometry, a[0].material, a.length)
+    let mesh = new T.InstancedMesh(
+      a[0].geometry,
+      key.endsWith('-paint') ? instancePaint : a[0].material,
+      a.length,
+    )
     mesh.receiveShadow = true
     a.forEach((o, i) => {
+      if (mesh.material === instancePaint) mesh.setColorAt(i, o.material.color)
       mesh.setMatrixAt(i, new T.Matrix4().multiplyMatrices(inv, o.matrixWorld))
       o.removeFromParent()
     })
@@ -1123,11 +1136,11 @@ function room(lit, style) {
   })
   return new T.MeshStandardMaterial({
     map: drape,
-    color: lit ? 0x905b36 : 0x141922,
+    color: lit ? [0x905b36, 0x59748b, 0x9a7046][style] : 0x141922,
     roughness: 0.38,
     metalness: 0.07,
     emissiveMap: drape,
-    emissive: lit ? 0xd9a05b : 0x2d3b50,
+    emissive: lit ? [0xd9a05b, 0x98caff, 0xffcf91][style] : 0x2d3b50,
     emissiveIntensity: lit ? 0.35 : 0.32,
   })
 }
@@ -1163,6 +1176,115 @@ function guardRail(x, y, z, w) {
   for (let h of [0.055, 0.937]) box(x, y + h, z, w, 0.047, 0.053, graphite)
   for (let i = -6; i <= 6; i++) box(x + (i * w) / 12, y + 0.494, z, 0.022, 0.904, 0.023, graphite)
   box(x, y + 0.978, z, w + 0.05, 0.037, 0.085, pale)
+}
+
+// Coordinates here are in the wall frame, with +Z pointing out of the building.
+const plaques = new Map()
+const signFace = new T.PlaneGeometry(1, 1)
+function plaque(lines, x, y, z, w, h) {
+  const key = lines.join('|')
+  if (!plaques.has(key)) {
+    const map = canvas(512, Math.round((512 * h) / w), (c, W, H) => {
+      c.fillStyle = '#10356c'
+      c.fillRect(0, 0, W, H)
+      c.strokeStyle = c.fillStyle = '#faf8ea'
+      c.lineWidth = 4
+      c.strokeRect(7, 7, W - 14, H - 14)
+      c.textBaseline = 'middle'
+      c.textAlign = 'center'
+      const step = (H - 20) / lines.length
+      lines.forEach((text, i) => {
+        c.font = 'bold ' + Math.floor(step * 0.74) + 'px Arial, sans-serif'
+        c.fillText(text, W / 2, 12 + (i + 0.5) * step, W - 36)
+      })
+    })
+    plaques.set(key, new T.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0x575757 }))
+  }
+  obj(signFace, plaques.get(key), x, y, z).scale.set(w, h, 1)
+}
+function compressor(x, y, z) {
+  box(x, y, z + 0.23, 0.92, 0.59, 0.41, 0xcacbc1)
+  disc(x - 0.12, y, z + 0.44, 0.25, 0.02, graphite)
+  for (let i = 0; i < 5; i++) {
+    const a = (2 * PI * i) / 5
+    box(
+      x - 0.12 + 0.11 * Math.cos(a),
+      y + 0.11 * Math.sin(a),
+      z + 0.454,
+      0.21,
+      0.08,
+      0.012,
+      0x738087,
+    ).rotation.z = a + 0.39
+  }
+  for (let i = -5; i <= 5; i++)
+    box(x - 0.12, y + 0.042 * i, z + 0.47, Math.sqrt(0.25 - 0.007 * i * i), 0.012, 0.013, pale)
+  disc(x - 0.12, y, z + 0.48, 0.055, 0.022, pale)
+  box(x + 0.21, y, z + 0.445, 0.012, 0.56, 0.02, graphite)
+  box(x + 0.33, y + 0.17, z + 0.449, 0.14, 0.045, 0.02, 0x255279)
+  for (const a of [-0.32, 0.32]) box(x + a, y - 0.32, z + 0.21, 0.052, 0.054, 0.48, steel)
+  bar(x + 0.46, y, z + 0.23, x + 0.58, y - 0.42, z, 0.022, steel)
+}
+function dish(x, y, z) {
+  bar(x, y - 0.42, z, x, y - 0.42, z + 0.44, 0.035, steel)
+  bar(x, y - 0.42, z + 0.44, x, y, z + 0.44, 0.035, steel)
+  oval(x, y, z + 0.46, 0.41, 0.42, 0.085, 0xd3d1c2).rotation.x = -0.42
+  bar(x, y - 0.37, z + 0.61, x, y + 0.04, z + 0.99, 0.017, graphite)
+  bar(x, y + 0.04, z + 0.99, x, y + 0.1, z + 0.87, 0.046, graphite)
+}
+function balconyLife(x, y, z, variant, base = 0) {
+  if (variant % 2) {
+    for (const side of [-1, 1]) {
+      const u = x + side * 0.34
+      box(u, y - 0.22, z + 0.056, 0.035, 0.035, 0.4, steel)
+      box(u, y - 0.11, z - 0.071, 0.035, 0.25, 0.052, steel)
+    }
+    box(x, y - 0.1, z + 0.12, 0.96, 0.23, 0.26, 0x9e4930)
+    box(x, y, z + 0.12, 1, 0.05, 0.29, 0xc3744d)
+    for (let i = -3; i <= 3; i++) {
+      const u = x + i * 0.124,
+        v = y + 0.06 + 0.06 * Math.cos(i * 4 + variant)
+      oval(u, v, z + 0.12, 0.102, 0.127, 0.123, i % 2 ? 0x47632e : 0x678442)
+      oval(u, v + 0.105, z + 0.17, 0.061, 0.064, 0.058, i % 3 ? 0xd33c4a : 0xffbf78)
+    }
+  } else {
+    for (const a of [-1, 1]) bar(x + a * 0.57, y + 0.99, base, x + a * 0.57, y + 0.99, z - 0.23, 0.019, steel)
+    bar(x - 0.57, y + 0.99, z - 0.23, x + 0.57, y + 0.99, z - 0.23, 0.009, pale)
+    for (const a of [-1, 0, 1]) {
+      const u = x + a * 0.33
+      box(u, y + 0.69, z - 0.23, 0.291, 0.6, 0.025, [0x9db6c3, 0xe1d6be, 0xb77264][a + 1])
+      box(u, y + 0.46, z - 0.23, 0.293, 0.034, 0.029, 0xece6d6)
+      for (const b of [-1, 1]) box(u + 0.116 * b, y + 0.99, z - 0.23, 0.026, 0.076, 0.044, 0xb7844e)
+    }
+  }
+}
+function vent(x, z) {
+  box(x, 0.42, z + 0.05, 1.14, 0.47, 0.12, 0x888781)
+  box(x, 0.42, z + 0.12, 1, 0.35, 0.035, 0x141820)
+  for (let i = -3; i <= 3; i++) box(x + i * 0.13, 0.42, z + 0.15, 0.026, 0.38, 0.034, steel)
+}
+function downpipe(x, z, h) {
+  bar(x, 0.34, z + 0.18, x, h, z + 0.18, 0.084, zinc)
+  bar(x, 0.34, z + 0.18, x, 0.14, z + 0.46, 0.09, zinc)
+  for (let y = 0.78; y < h; y += 3) {
+    bar(x, y, z + 0.18, x, y + 0.085, z + 0.18, 0.101, graphite)
+    bar(x, y + 0.04, z - 0.05, x, y + 0.04, z + 0.14, 0.026, steel)
+  }
+}
+function porchHardware(x, z, awningY, number, range) {
+  for (const s of [-1, 1]) {
+    const u = x + s * 1.14
+    bar(u, 0.92, z + 0.21, u, 0.92, z + 1.29, 0.033, steel)
+    for (const d of [0.26, 1.26]) bar(u, 0, z + d, u, 0.92, z + d, 0.028, steel)
+    bar(u, 1.97, z, u, awningY, z + 1.25, 0.04, steel)
+  }
+  box(x - 1, 1.35, z + 0.119, 0.19, 0.36, 0.238, graphite)
+  for (let i = 0; i < 12; i++)
+    box(x - 1.05 + (i % 3) * 0.05, 1.42 - Math.floor(i / 3) * 0.052, z + 0.244, 0.029, 0.026, 0.012, coolBulb)
+  if (number) {
+    box(x + 1.24, 1.58, z + 0.078, 0.68, 0.38, 0.156, graphite)
+    plaque(['ПОДЪЕЗД ' + number, range], x + 1.24, 1.58, z + 0.16, 0.68, 0.38)
+  }
 }
 
 function ventilator(x, y, z) {
@@ -1217,6 +1339,7 @@ function tuft(x, y, z, r, phase) {
   let m = obj(sprig, leafCloud, x, y, z)
   m.rotation.set((fleck() - 0.5) * 0.81, phase, (fleck() - 0.5) * 0.62)
   m.scale.set(r * 2.85, r * 2.63, 1)
+  return m
 }
 
 function branch(x, y, z, h) {
@@ -1648,6 +1771,35 @@ function coachwork(style, distant = false, rolling = false) {
   return [...parts].map(([m, geos]) => [T.mergeGeometries(geos), m])
 }
 
+// Short wheelbase panel van, same axles and clearance as the passenger cars.
+function deliveryVan(paint, parked = false) {
+  box(0, 0.64, 0, 1.81, 0.68, 4.14, paint)
+  box(0, 1.4, 0.62, 1.82, 1.36, 2.9, paint)
+  box(0, 1.35, -1.16, 1.74, 0.81, 0.94, motorGlass)
+  box(0, 1.38, -1.66, 1.73, 0.79, 0.19, motorGlass).rotation.x = 0.29
+  box(0, 1.82, -1.12, 1.81, 0.14, 0.87, paint)
+  box(0, 0.69, -2.08, 0.96, 0.29, 0.04, graphite)
+  for (const s of [-1, 1]) {
+    box(0, 0.38, s * 2.08, 1.83, 0.15, 0.07, graphite)
+    box(s * 0.87, 1.37, -1.65, 0.06, 0.94, 0.06, paint).rotation.x = 0.29
+    box(s * 0.91, 1.32, -1.56, 0.21, 0.17, 0.13, graphite)
+    box(s * 0.7, 0.72, -2.08, 0.32, 0.19, 0.05, parked ? frontLens : lowBeam)
+    box(s * 0.79, 1, 2.083, 0.13, 0.55, 0.038, parked ? tailLens : tailOn)
+    box(s * 0.917, 1.44, 0.62, 0.016, 0.65, 2.82, 0x378184)
+    box(s * 0.92, 0.86, 0.55, 0.03, 0.067, 2.96, graphite)
+    box(s * 0.929, 1.32, -0.48, 0.026, 0.153, 0.045, graphite)
+    box(s * 0.93, 1.97, 0.59, 0.04, 0.034, 2.82, zinc)
+    if (parked)
+      for (const z of [-1.31, 1.31]) {
+        bar(s * 0.72, 0.335, z, s * 0.94, 0.335, z, 0.335, black)
+        bar(s * 0.94, 0.335, z, s * 0.95, 0.335, z, 0.21, zinc)
+        bar(s * 0.95, 0.335, z, s * 0.96, 0.335, z, 0.09, graphite)
+      }
+  }
+  box(0, 1.32, 2.08, 0.026, 1.44, 0.027, graphite)
+  box(-0.12, 1.03, 2.11, 0.17, 0.04, 0.052, graphite)
+}
+
 function vehicle(tone) {
   const i = parkedCount++,
     type = i % 3,
@@ -1656,11 +1808,16 @@ function vehicle(tone) {
     number = plates[(i * 3 + tone) % plates.length]
   at(0, 0, 0, i % 5 === 3 ? PI : 0, () => {
     drawing.root.name = ['Sedan', 'Hatchback', 'SUV'][type]
-    drawing.root.scale.z = [1, 0.923, 0.99][type]
-    for (const [g, m] of fleet[type]) {
-      const finish =
-        m === carPaint ? paint : active && m === frontLens ? lowBeam : active && m === tailLens ? tailOn : m
-      obj(g, finish, 0, 0, 0)
+    if (i % 8 === 1) {
+      drawing.root.name = 'Delivery van'
+      deliveryVan(paint, true)
+    } else {
+      drawing.root.scale.z = [1, 0.923, 0.99][type]
+      for (const [g, m] of fleet[type]) {
+        const finish =
+          m === carPaint ? paint : active && m === frontLens ? lowBeam : active && m === tailLens ? tailOn : m
+        obj(g, finish, 0, 0, 0)
+      }
     }
     for (const s of [-1, 1]) {
       obj(plateGeo, number, 0, 0.469, s * 2.114).rotation.y = s < 0 ? PI : 0
@@ -1684,9 +1841,30 @@ function shrub(x, y, z, r) {
   }
 }
 
+let birchBark
+// Cut hedges use the same wind shader and density budget as the tree crowns.
+function hedge(x, z, length) {
+  for (let i = 0; i < length; i++) {
+    const u = x + i * 0.52
+    box(u, 0.365, z, 0.526, 0.65, 0.59, 0x334a28)
+    for (let j = 0; j < 3; j++) {
+      const card = obj(sprig, leafCloud, u, 0.5 + 0.044 * Math.sin(i), z + 0.21 * (j - 1))
+      card.scale.set(1.32, 1, 1)
+      card.rotation.set(j === 1 ? -1.35 : 0, j === 1 ? 0 : 0.19 * Math.cos(i), 0.04)
+    }
+  }
+}
+
 function tree(x, z, h, r) {
+  // Species depend on the existing tree dimensions, leaving the seeded plan untouched.
+  const species = Math.floor(h * 137) % 3
+  const bark = species === 0 ? birchBark : bark25
+  if (species === 2) {
+    h *= 1.28
+    r *= 0.66
+  }
   at(x, 0, z, 0, () => {
-    obj(bole, bark25, 0, h * 0.45, 0).scale.y = h * 0.9
+    obj(bole, bark, 0, h * 0.45, 0).scale.set(species === 0 ? 0.73 : 1, h * 0.9, species === 0 ? 0.73 : 1)
     for (let j = 0; j < 7; j++) {
       const a = j * 2.399 + z + h,
         reach = r * (0.81 - j * 0.084),
@@ -1698,8 +1876,10 @@ function tree(x, z, h, r) {
         const u = X + k * 0.28 * Z,
           v = Z - k * 0.28 * X,
           b = Y + 0.15 * r * (1 + k)
-        bar(X * 0.78, Y - 0.39, Z * 0.78, u, b, v, 0.036, bark25)
-        tuft(u, b, v, r * (0.5 + fleck() * 0.22), a + k * 0.85)
+        bar(X * 0.78, Y - 0.39, Z * 0.78, u, b, v, 0.036, bark)
+        const crown = tuft(u, b, v, r * (0.5 + fleck() * 0.22), a + k * 0.85)
+        if (species === 2) crown.scale.y *= 1.72
+        if (species === 0) crown.rotation.z += k * 0.38
       }
     }
   })
@@ -1918,6 +2098,22 @@ function shelter(X, Z, a) {
     label('ЗВЁЗДНАЯ', 0, 2.813, 1.341, 7.964, 0.484, 'white', '#15447b', true)
     bar(-4.69, 0, 1.37, -4.69, 3.28, 1.37, 0.046, steel)
     label('А', -4.69, 2.94, 1.45, 0.752, 0.841, 'white', '#175dc5', true)
+    box(2.84, 1.83, -0.93, 1.13, 1.29, 0.069, steel)
+    plaque(
+      [
+        'ЗВЁЗДНАЯ',
+        'МАРШРУТ    ИНТЕРВАЛ',
+        '16     06:00–00:00   8 мин',
+        '63     05:45–23:50  12 мин',
+        '186   06:10–23:40  15 мин',
+        '● ─── ○ ─── ○ ─── ○',
+      ],
+      2.84,
+      1.83,
+      -0.886,
+      1.07,
+      1.23,
+    )
     for (let j = 0; j < 13; j++)
       box(-6 + j, 0.016, 3, 0.125, 0.027, 1.43, 0xffad15).rotation.y = j % 2 ? 0.786 : -0.786
     box(-2.48, 1.39, -0.93, 2.21, 2.19, 0.079, graphite)
@@ -2068,14 +2264,40 @@ function routeSign(id, x, y, z, w, h, angle) {
 
 function cityBus(id, doors) {
   rounded(0, 0.82, 0, 2.46, 0.98, 10.64, azure)
-  rounded(0, 1.98, 0, 2.433, 1.81, 10.55, trimBus)
+  // Leave the window band open. The seat backs and grab poles read through smoked panes.
+  box(0, 2.75, 0, 2.44, 0.24, 10.55, trimBus)
+  box(0, 1.311, 0, 2.32, 0.026, 10.45, 0x40515b)
+  for (const s of [-1, 1]) {
+    box(s * 0.48, 2.62, 0, 0.071, 0.04, 9.99, busStrip)
+    bar(s * 0.57, 2.38, -4.87, s * 0.57, 2.38, 4.85, 0.022, safetyBus)
+    for (let i = 0; i < 10; i++) {
+      const z = -5.13 + i * 1.14
+      box(s * 1.19, 1.94, z, 0.082, 1.49, 0.084, trimBus)
+      if (i === 9) continue
+      const row = z + 0.57
+      if (s > 0 && [0, 4, 8].includes(i)) continue
+      const seat = i === 0 ? graphite : id === 63 ? 0x38758a : 0x385580
+      box(s * 0.849, 1.356, row, 0.55, 0.102, 0.47, seat)
+      box(s * 0.849, 1.647, row + 0.22, 0.55, 0.672, 0.093, seat).rotation.x = 0.1
+      bar(s * 0.59, 1.95, row + 0.276, s * 1.1, 1.95, row + 0.276, 0.022, safetyBus)
+      if (i % 2 === 1) {
+        bar(s * 0.57, 1.29, row + 0.3, s * 0.57, 2.64, row + 0.3, 0.024, safetyBus)
+        bar(s * 0.57, 2.38, row, s * 0.57, 2.19, row, 0.014, trimBus)
+        box(s * 0.57, 2.17, row, 0.043, 0.039, 0.159, safetyBus)
+      }
+    }
+    for (const k of [-1, 1]) box(s * 1.17, 1.96, k * 5.2, 0.14, 1.47, 0.18, azure)
+  }
+  box(-0.81, 1.39, -5.01, 0.71, 0.24, 0.31, trimBus)
+  bar(-0.81, 1.4, -5, -0.81, 1.61, -4.86, 0.037, trimBus)
+  rim(-0.81, 1.61, -4.86, 0.19, 0.026, graphite).rotation.x = -0.8
   rounded(0, 2.944, 0, 2.51, 0.236, 10.63, transitWhite)
   for (const z of [-2.25, 1.74]) {
     rounded(0, 3.154, z, 1.78, 0.24, 2.37, transitWhite)
     for (let i = 0; i < 11; i++) box(0, 3.28, z + 0.16 * i - 0.8, 1.14, 0.026, 0.067, graphite)
   }
   for (const s of [-1, 1]) {
-    rounded(0, 1.867, s * 5.264, 2.34, 1.427, 0.118, passengerGlass)
+    box(0, 1.867, s * 5.264, 2.34, 1.427, 0.118, passengerGlass)
     box(0, 2.696, s * 5.291, 2.21, 0.38, 0.059, trimBus)
     routeSign(id, 0, 2.697, s * 5.33, 1.15, 0.366, s < 0 ? PI : 0)
     box(0, 0.498, s * 5.324, 2.41, 0.138, 0.059, trimBus)
@@ -2091,9 +2313,13 @@ function cityBus(id, doors) {
     box(s * 1.237, 1.047, 0, 0.028, 0.129, 10.46, transitWhite)
     for (let j = 0; j < 9; j++) {
       const z = -4.56 + j * 1.139
-      box(s * 1.222, 1.983, z, 0.041, 1.393, 1.065, passengerGlass)
-      box(s * 1.25, 2.566, z, 0.014, 0.028, 1.044, 0x70858d)
-      box(s * 1.248, 2.63, z, 0.012, 0.02, 0.72, busStrip)
+      if (s > 0 && [0, 4, 8].includes(j)) continue
+      const left = s > 0 && j === 1 ? -3.82 : s > 0 && j === 5 ? 0.37 : z - 0.536
+      const right = s > 0 && j === 3 ? -0.93 : s > 0 && j === 7 ? 3.62 : z + 0.536
+      const center = (left + right) / 2
+      box(s * 1.222, 1.983, center, 0.041, 1.393, right - left, passengerGlass)
+      box(s * 1.25, 2.566, center, 0.014, 0.028, right - left, 0x70858d)
+      box(s * 1.248, 2.63, center, 0.012, 0.02, 0.66, busStrip)
     }
     routeSign(id, s * 1.268, 2.233, -3.39, 0.81, 0.298, (s * PI) / 2)
     for (const z of [-3.02, 3.08]) {
@@ -2118,13 +2344,17 @@ function cityBus(id, doors) {
     rounded(s * 1.494, 2.431, -5.34, 0.154, 0.406, 0.207, trimBus)
     bar(s * 0.82, 1.222, -5.345, s * 0.095, 1.719, -5.346, 0.017, graphite)
   }
+  box(1.206, 1.947, 4.99, 0.084, 1.428, 0.21, trimBus)
   for (const z of [-4.47, -0.28, 4.27]) {
-    box(1.265, 1.506, z, 0.034, 2.393, 1.38, trimBus)
+    box(1.265, 0.825, z, 0.034, 1.034, 1.38, trimBus)
+    for (const k of [-1, 1]) box(1.265, 1.96, z + k * 0.66, 0.034, 1.54, 0.064, trimBus)
     for (const s of [-1, 1]) {
       const parent = drawing.root,
         leaf = group(1.292, 1.5, z + 0.326 * s)
       drawing.root = leaf
-      box(0, 0, 0, 0.034, 2.314, 0.624, graphite)
+      for (const k of [-1, 1]) box(0, 0, k * 0.29, 0.034, 2.314, 0.049, graphite)
+      box(0, 1.097, 0, 0.034, 0.12, 0.624, graphite)
+      box(0, -0.799, 0, 0.034, 0.719, 0.624, graphite)
       box(0.026, 0.307, 0, 0.024, 1.49, 0.513, passengerGlass)
       box(0.03, -0.814, 0, 0.025, 0.621, 0.513, azure)
       box(0.044, -0.408, 0, 0.034, 0.059, 0.522, safetyBus)
@@ -2145,21 +2375,23 @@ function roadUser(index, bus, id) {
   drawing.root = body
   if (bus) cityBus(id, doors)
   else {
-    for (const [g, m] of movingBodies[style]) {
-      obj(
-        g,
-        m === carPaint
-          ? lacquers[(index * 5 + id) % 8]
-          : m === frontLens
-            ? lowBeam
-            : m === tailLens
-              ? tailOn
-              : m,
-        0,
-        0,
-        0,
-      )
-    }
+    if (index % 7 === 0) deliveryVan(lacquers[3])
+    else
+      for (const [g, m] of movingBodies[style]) {
+        obj(
+          g,
+          m === carPaint
+            ? lacquers[(index * 5 + id) % 8]
+            : m === frontLens
+              ? lowBeam
+              : m === tailLens
+                ? tailOn
+                : m,
+          0,
+          0,
+          0,
+        )
+      }
     for (const s of [-1, 1]) obj(plateGeo, plates[index % 8], 0, 0.469, 2.115 * s).rotation.y = s < 0 ? PI : 0
   }
   const half = bus ? 5.39 : 2.14
@@ -3151,6 +3383,12 @@ async function buildWorld(progress) {
       const mid = az + (lo + hi) / 2
       box(6.5, 13.9, mid, 0.16, 27.8, hi - lo, white)
       at(6.5, 0, mid, PI / 2, () => {
+        vent(0, 0.1)
+        downpipe((lo - hi) / 2 + 0.24, 0.1, 27.75)
+        for (let f = 1; f < 9; f++) {
+          if ((f + i) % 4 === 0) dish(0, 0.82 + 3 * f, 0.1)
+          else if ((f + i) % 3 === 1) compressor(0, 0.84 + 3 * f, 0.1)
+        }
         for (let j = 0; j < 9; j++) casement(0, 2.31 + 3 * j, 0.14, 1.963, 1.77, rand() < 0.21)
       })
     }
@@ -3205,6 +3443,7 @@ async function buildWorld(progress) {
           casement(-2.29, h, 0.135, 2.085, 1.885, rand() < 0.23)
           continue
         }
+        if ((j + i) % 3 === 0) balconyLife(-3.23, h + 0.09, 1.68, j + i)
         // Keep the adjacent balcony to the right of the clear opening.
         at(-3.23, 0, 0, 0, () => {
           drawing.root.scale.x = 0.48
@@ -3224,6 +3463,10 @@ async function buildWorld(progress) {
       }
     })
     at(front, 0, z, PI / 2, () => {
+      // Door indices match player.number(), including the split second range.
+      const ranges = ['1–63', '64–110, 174–189', '111–173', '190–252']
+      plaque(['ПОДЪЕЗД ' + (i + 1), 'кв. ' + ranges[i]], -0.91, 1.58, 0.16, 0.66, 0.42)
+      plaque(['ул. Звёздная, д. 22'], 0, 2.408, 0.252, 2.46, 0.354)
       for (let s of [-1, 1]) {
         for (let j = 0; j < 12; j++)
           box(s * 1.51, 0.14 + j * 0.28, 0.14, 0.53, 0.28, 0.25, j % 2 ? white : red)
@@ -3250,7 +3493,8 @@ async function buildWorld(progress) {
       mould(0.808, 1.296, 0.212, 0.236, 0.492, 0.016, 0.012, metal)
       for (let j = 0; j < 4; j++) box(0.808, 1.486 - j * 0.019, 0.217, 0.142, 0.008, 0.008, blackVoid)
       for (let j = 0; j < 4; j++)
-        for (let k = -1; k <= 1; k++) disc(0.808 + k * 0.054, 1.366 - j * 0.047, 0.225, 0.016, 0.016, metal)
+        for (let k = -1; k <= 1; k++)
+          disc(0.808 + k * 0.054, 1.366 - j * 0.047, 0.225, 0.016, 0.016, coolBulb)
       disc(0.808, 1.133, 0.219, 0.041, 0.017, blackVoid)
       rim(0.808, 1.133, 0.231, 0.035, 0.008, flat(0x208bff, 3.8))
       halo(0.808, 1.133, 0.245, 0.247, 0x167aff)
@@ -3306,6 +3550,19 @@ async function buildWorld(progress) {
   sprig = new T.PlaneGeometry(1, 1)
 
   bark25 = finish(0x584735, 'bark', 2.45)
+  birchBark = new T.MeshStandardMaterial({
+    roughness: 0.94,
+    map: canvas(256, 1024, (c, w, h) => {
+      c.fillStyle = '#d5d4c6'
+      c.fillRect(0, 0, w, h)
+      for (let i = 0; i < 860; i++) {
+        const t = (i * 71) % h
+        c.fillStyle = i % 4 ? '#77756b63' : '#27282a'
+        c.fillRect((i * 137) % w, t, 3 + 19 * (1 + Math.sin(i * 12.7)), i % 9 ? 2 : 11)
+        if (t > 884) c.fillRect((i * 73) % w, t, 9, 47)
+      }
+    }),
+  })
 
   bole = new T.CylinderGeometry(0.11, 0.27, 1, 7)
 
@@ -3412,6 +3669,8 @@ async function buildWorld(progress) {
       for (let k = -2; k <= 2; k++) box(X, 0.535 + k * 0.082, 0.085, 1.19, 0.029, 0.067, steel)
       for (let f = 0; f < 9; f++) {
         let Y = 2.35 + 3 * f
+        if (i % 3 && (f + i) % 4 === 0) compressor(X, Y - 1.35, 0.09)
+        if (i % 3 && (f - i) % 5 === 1) dish(X + 1.5, Y, 0.09)
         box(X, Y, 0.048, 2.19, 1.91, 0.104, graphite)
         for (let s of [-1, 1]) box(X + s * 1.069, Y, 0.176, 0.089, 1.91, 0.193, pale)
         let lit = rand() < 0.27
@@ -3430,6 +3689,7 @@ async function buildWorld(progress) {
             for (let j = -2; j <= 2; j++) box(X + j * 0.718, Y + 0.963, 1.53, 0.061, 1.88, 0.064, steel)
             for (let s of [-1, 1]) box(X + s * 1.47, Y + 0.957, 0.82, 0.064, 1.85, 1.42, pane)
           } else {
+            balconyLife(X, Y + 0.27, 1.65, f + i + 12)
             for (let j = -6; j <= 6; j++) box(X + j * 0.238, Y + 0.129, 1.54, 0.025, 0.24, 0.022, steel)
             box(X, Y + 0.255, 1.54, 3, 0.04, 0.043, metal)
           }
@@ -3446,6 +3706,13 @@ async function buildWorld(progress) {
 
   for (let a of [-1, 1]) {
     let z = a > 0 ? 27 : -45
+    at(-1.9, 0, z + 0.11 * a, a > 0 ? 0 : PI, () => {
+      plaque(['ул. Звёздная, д. 22'], 0, 3.8, 0.05, 3.45, 0.53)
+      for (const s of [-1, 1]) {
+        downpipe(s * 8, 0.04, 27.7)
+        vent(s * 4.4, 0.04)
+      }
+    })
     for (let j = 0; j < 9; j++)
       for (let X of [-6.3, 2.7]) {
         at(X, 2.53 + j * 3, z + 0.115 * a, a > 0 ? 0 : PI, () => casement(0, 0, 0, 1.98, 1.86, rand() < 0.23))
@@ -3492,6 +3759,43 @@ async function buildWorld(progress) {
     spot(x, 0.023, j, 4, 4, 0, 0.61)
   }
 
+  // Keep the new cars on the outer asphalt strip, clear of the end walks.
+  for (const [i, z] of [-39, -30, -24, -8, 2, 13, 22].entries())
+    at(-17.05, 0, z, i % 2 ? PI : 0, () => vehicle(i))
+
+  // Planted verge behind the benches, beyond the paved entry approaches.
+  for (let i = 0; i < 11; i++) {
+    const z = -41 + i * 6.2
+    tree(21 + Math.sin(i * 2), z, 6.6 + 1.4 * Math.cos(i), 2.13)
+    if (i !== 2) at(18.9, 0, z, -PI / 2, () => hedge(0, 0, 8))
+  }
+  at(19.2, 0, -43.45, -PI / 2, () => {
+    box(0, 0.12, 0, 3.54, 0.24, 1.94, concrete)
+    box(0, 1.29, 0, 3.25, 2.12, 1.68, 0x778686)
+    box(0, 2.41, 0, 3.57, 0.14, 1.99, graphite)
+    for (const k of [-1, 1]) {
+      const x = k * 0.78
+      box(x, 1.29, 0.86, 1.46, 1.95, 0.067, 0x495b60)
+      for (let j = 0; j < 9; j++)
+        box(x, 0.51 + j * 0.052, 0.91, 1.19, 0.028, 0.046, graphite).rotation.x = 0.41
+      bar(k * 0.21, 1.05, 0.94, k * 0.21, 1.31, 0.94, 0.018, zinc)
+      plaque(['⚡', 'ОПАСНО'], x, 1.55, 0.91, 0.45, 0.36)
+    }
+    plaque(['ТПК  22'], 0, 2.14, 0.91, 0.89, 0.21)
+  })
+  for (const s of [-1, 1])
+    at(18.1, 0, -29 + s * 0.81, -PI / 2, () => {
+      const paint = s < 0 ? 0x436d60 : 0x376187
+      box(0, 0.67, 0, 1.28, 1, 0.95, paint)
+      box(0, 1.19, 0, 1.39, 0.11, 1.04, graphite)
+      for (const a of [-1, 1]) {
+        for (const b of [-1, 1]) bar(0.49 * a, 0.12, 0.34 * b, 0.58 * a, 0.12, 0.34 * b, 0.12, black)
+        bar(a * 0.49, 0.97, 0.56, a * 0.49, 1.12, 0.56, 0.035, steel)
+        for (let i = 0; i < 3; i++) box(a * (0.12 + i * 0.169), 0.61, 0.49, 0.038, 0.72, 0.034, paint)
+      }
+      box(0, 1.245, 0.32, 0.51, 0.04, 0.092, steel)
+      plaque([s < 0 ? 'ТКО' : 'БУМАГА'], 0, 0.85, 0.523, 0.64, 0.2)
+    })
   for (let j of [-34, -13, 7, 19]) {
     bench(16.42, j, -PI / 2)
     spot(17.89, 0.025, j, 3.8, 7.3, 0, 0.56)
@@ -3502,6 +3806,11 @@ async function buildWorld(progress) {
     const X = 16.42
     if (X > 0) {
       box(X, 0.49, j, 0.7, 0.98, 0.7, steel)
+      for (let i = 0; i < 4; i++)
+        at(X, 0, j, (i * PI) / 2, () => {
+          for (let k = -3; k <= 3; k++) box(k * 0.093, 0.49, 0.359, 0.032, 0.87, 0.039, graphite)
+          for (const y of [0.08, 0.87]) box(0, y, 0.36, 0.755, 0.062, 0.047, black)
+        })
       block(X, j, 0.74, 0.74)
     }
     box(X, 1.034, j, 0.643, 0.084, 0.643, black)
@@ -3612,6 +3921,10 @@ async function buildWorld(progress) {
     poles.push([x, z])
     bar(x, 0, z, x, 5, z, 0.081, steel)
     bar(x, 5, z, x - 1.1, 5.42, z, 0.06, steel)
+    bar(x, 0, z, x, 0.94, z, 0.125, graphite)
+    for (const y of [0.14, 0.89, 4.92]) bar(x, y, z, x, y + 0.08, z, 0.144, zinc)
+    box(x - 1.14, 5.46, z, 0.84, 0.114, 0.437, graphite)
+    for (let j = -2; j <= 2; j++) box(x - 1.14 + j * 0.134, 5.36, z, 0.02, 0.15, 0.384, steel)
     box(x - 1.14, 5.36, z, 0.73, 0.124, 0.36, lamp)
     halo(x - 1.14, 5.29, z, 3, 0xffca7a)
     spot(x - 1, 0.035, z, 8, 10, 0xffab54, 0.24)
@@ -3690,6 +4003,11 @@ async function buildWorld(progress) {
   for (const s of [-1, 1]) {
     box(19.93 * s, 4.67, -9, 0.14, 7.7, 18, sandBrick)
     at(20 * s, 0, -9, (s * PI) / 2, () => {
+      downpipe(-8.66, 0, 8.48)
+      for (const x of [-6, -2, 2, 6]) {
+        vent(x, 0)
+        compressor(x, 7.99, 0)
+      }
       for (let u of [-6, -2, 2, 6]) for (let y of [2.54, 6.51]) casement(u, y, 0.06, 3.04, 2.2, false)
       box(0, 4.51, 0.1, 18, 0.24, 0.31, poured)
       label('Пятёрочка', 0, 4.54, 0.34, 6.6, 0.89, 'white', '#12783a', true)
@@ -4616,6 +4934,17 @@ async function buildWorld(progress) {
               box(u, y - height / 2 - 0.078, 0.18, width + 0.35, 0.095, 0.51, zinc)
             }
             function entry(u) {
+              if (school || kids || pavilion) {
+                porchHardware(u, 0, 2.56)
+                plaque(
+                  [school ? 'ШКОЛА № 362' : kids ? 'ДЕТСКИЙ САД № 22' : 'ТЕХНОЛОГ', 'ВХОД'],
+                  u + 1.43,
+                  1.59,
+                  0.18,
+                  1,
+                  0.42,
+                )
+              }
               box(u, 1.26, 0.11, 1.78, 2.52, 0.23, C)
               box(u, 1.24, 0.25, 1.5, 2.29, 0.1, 0x314747)
               box(u + 0.48, 1.21, 0.34, 0.05, 0.41, 0.09, pale)
@@ -4648,6 +4977,15 @@ async function buildWorld(progress) {
                     1.19,
                     tower ? towerAccent : trim,
                   )
+              }
+            }
+            if (school || kids || pavilion) {
+              if (side === 2) downpipe(-W / 2 + 0.24, 0, h)
+              for (let i = 2; i < W - 1; i += 5) {
+                const x = i - W / 2
+                if (frontSide && Math.abs(x) < 2) continue
+                if (!pavilion) vent(x, 0.08)
+                if (!frontSide && !pavilion) compressor(x, 3.54, 0.08)
               }
             }
             if (pavilion) {
@@ -4751,8 +5089,11 @@ async function buildWorld(progress) {
         )
       }
     }
+    let wingEntrance = 0
     function shell(id, u, v, len, depth, levels = 5, angle = 0, roof = slate, kind = '') {
       const spec = stock[id]
+      const zigzag = levels === 10 && !spec
+      const shop = id === 'Wildberries'
       if (spec) {
         levels = spec.levels
         kind = spec.type
@@ -4823,11 +5164,23 @@ async function buildWorld(progress) {
           const n = Math.max(1, Math.floor(width / (school ? 2.75 : 3.34)))
           at(0, 0, 0, (side * PI) / 2, () => {
             const spacing = width / n
+            if (zigzag || shop) {
+              if (side === 2) downpipe(-width / 2 + 0.28, offset, h)
+              if (side === 0 && zigzag) {
+                box(width / 2 - 2, 3.58, offset + 0.053, 3.36, 0.41, 0.106, graphite)
+                plaque(['ул. Звёздная, д. 20 к. 2'], width / 2 - 2, 3.58, offset + 0.11, 3.36, 0.41)
+              }
+            }
             for (let i = 0; i < n; i++) {
               let a = (i + 0.5) * spacing - width / 2,
                 door = side % 2 === 0 && i % 5 === Math.min(2, n - 1)
               if (side % 2 && n > 1 && i === 1) continue
               if (door) {
+                if (zigzag) {
+                  // Matching doors on the reverse face share their stair's plaque.
+                  const k = side === 0 ? ++wingEntrance : wingEntrance - Math.floor(i / 5)
+                  porchHardware(a, offset, 2.44, k, 'кв. ' + (40 * k - 39) + '–' + 40 * k)
+                } else if (shop) porchHardware(a, offset, 2.44)
                 box(a, 1.19, offset + 0.07, 1.72, 2.38, 0.16, graphite)
                 box(a, 1.16, offset + 0.18, 1.42, 2.28, 0.08, 0x344c50)
                 box(a + 0.46, 1.08, offset + 0.24, 0.052, 0.39, 0.066, pale)
@@ -4835,12 +5188,18 @@ async function buildWorld(progress) {
                 box(a, 2.39, offset + 0.87, 0.69, 0.07, 0.16, litRoom)
                 box(a, 0.079, offset + 0.55, 2.41, 0.16, 1.15, 0x909394)
               }
+              if ((zigzag || shop) && !door) vent(a, offset + 0.09)
               if (i % 5 === 0) box(a - spacing * 0.46, h / 2, offset + 0.09, 0.115, h, 0.13, 0x757675)
               for (let j = door ? 1 : 0; j < levels; j++) {
                 const y = 2.03 + j * 3.02,
                   bay = side % 2 === 0 && !school && j > 0 && i % 5 === 0
                 const width = school ? 2.39 : door ? 1.27 : 1.88
                 const roll = rand()
+                if (zigzag || shop) {
+                  if (bay && j % 3 === 0) balconyLife(a, y, offset + 1.3, j + i, offset)
+                  else if (!bay && j > 0 && (i + j * 3 + side) % 5 === 0) compressor(a, y - 1.31, offset)
+                  else if (zigzag && side % 2 && i === 0 && j % 3 === 2) dish(a + 1.32, y, offset)
+                }
                 box(a, y, offset + 0.046, width + 0.18, 1.82, 0.122, graphite)
                 box(a, y, offset + 0.124, width, 1.62, 0.054, apartment(roll < 0.17, a, y))
                 box(a - 0.16, y, offset + 0.172, 0.066, 1.65, 0.06, 0xcacbc6)
@@ -5227,6 +5586,12 @@ async function buildWorld(progress) {
           for (const k of [-1, 1])
             box(3.21 + s * 1.19, 0.406, 2.33 + k * 0.94, 0.61, 0.09, 0.6, s > 0 ? playTeal : safetyYellow)
         }
+        oval(3.2, 0.24, 2.44, 0.55, 0.22, 0.48, 0xe3c48e)
+        bar(2.6, 0.26, 2, 2.6, 0.54, 2, 0.147, playRed)
+        bar(2.6, 0.534, 2, 2.6, 0.546, 2, 0.128, 0x603825)
+        rim(2.6, 0.56, 2, 0.15, 0.012, safetyYellow)
+        bar(3.41, 0.4, 2.32, 3.82, 0.77, 2.41, 0.025, playTeal)
+        rim(3.82, 0.77, 2.41, 0.069, 0.018, playTeal)
         solid(X + 3.21, Z + 2.33, 2.96, 2.49)
         for (const a of [-1, 1])
           for (const s of [-1, 1])
@@ -5290,7 +5655,7 @@ async function buildWorld(progress) {
           vehicle(Math.floor(rand() * 6))
           return
         }
-        const col = 0x3886bc
+        const col = 0x12afaf
         rounded(0, 0.66, 0, w, 0.7, d, col)
         for (const s of [-1, 1]) {
           box(0, 0.481, s * (d / 2 + 0.011), w * 0.93, 0.129, 0.054, graphite)
@@ -5391,6 +5756,43 @@ async function buildWorld(progress) {
       [1147, 547],
     ])
       grow(u, v)
+    // Search the grass mask on either side of a path. Test the full bed
+    // against paving and existing walls, gates, trunks and parked vehicles.
+    function grassAt(u, v) {
+      const i =
+        4 * (Math.floor((v + 220) * terrainScale) * terrainSize + Math.floor((u + 320) * terrainScale))
+      return pixels.data[i + 1] - pixels.data[i] >= 38
+    }
+    for (const [u, v] of [
+      [255, 1068],
+      [271, 1186],
+      [454, 461],
+      [492, 461],
+      [523, 461],
+      [753, 452],
+      [896, 603],
+      [775, 552],
+      [850, 491],
+      [941, 544],
+      [986, 544],
+      [954, 680],
+      [1024, 728],
+    ]) {
+      for (const offset of [0, -5, 5, -12, 12, -18, 18, -24, 24, -31, 31]) {
+        const row = v + offset,
+          z = mz(row)
+        let clear = true
+        for (let d = -13; d <= 13; d += 2) {
+          if (!grassAt(u + d, row - 2) || !grassAt(u + d, row + 2) || obstructed(mx(u + d), z, 0.54)) {
+            clear = false
+            break
+          }
+        }
+        if (!clear) continue
+        site(mx(u), z, 0, () => hedge(-2.86, 0, 12))
+        break
+      }
+    }
     // Ground contact shadows are baked after copying the independent HUD layer.
     {
       const c = groundMap.image.getContext('2d')
@@ -5502,13 +5904,14 @@ async function buildWorld(progress) {
 
   movingBodies = [coachwork(0, false, true), coachwork(1, false, true)]
 
-  azure = new T.MeshStandardMaterial({ color: 0x108bd1, roughness: 0.5, metalness: 0.16 })
+  azure = new T.MeshStandardMaterial({ color: 0x0db7b7, roughness: 0.5, metalness: 0.16 })
 
   transitWhite = tint(azure, 0xe1e7e5)
   trimBus = tint(azure, 0x151f2a)
 
   passengerGlass = motorGlass.clone()
 
+  Object.assign(passengerGlass, { transparent: true, opacity: 0.38, depthWrite: false })
   passengerGlass.emissive.set(0x243849)
 
   passengerGlass.emissiveIntensity = 0.58

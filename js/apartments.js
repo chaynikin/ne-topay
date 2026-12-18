@@ -3580,7 +3580,9 @@ function makeFlat(num) {
     box(12.524, 0.927, 4.839, 0.946, 0.021, 2.136, lace)
     box(13.003, 0.839, 4.839, 0.013, 0.181, 2.136, lace)
     radiatorLamp(12.586, 0.94, 4.112, 0.614)
-    vase(12.56, 0.94, 5.51, 0x366764)
+    prop('antique_ceramic_vase_01', [12.56, 0.94, 5.51], [0.25, 0.43, 0.25], 0, () =>
+      vase(12.56, 0.94, 5.51, 0x366764),
+    )
     // Cast-iron treadle, flywheel, needle and spool.
     furnish(12.603, 1.912, 0.947, 1.921)
     at(12.603, 0, 1.912, PI / 2, () => {
@@ -4013,6 +4015,105 @@ function makeFlat(num) {
       }
     })
   }
+  drawing.root = zones.hall
+  // Washer tops have different clearances behind the lid and the detergent bottles.
+  const laundryX = old ? 5.897 : washX,
+    laundryY = old ? 0.874 : 1.051
+  at(laundryX, laundryY, 11.65, 0, () => {
+    prop('wicker_basket_01', [0, 0, 0], [0.433, 0.132, 0.334], 0, () => {
+      rounded(0, 0.063, 0, 0.408, 0.126, 0.305, 0xaa784d)
+      for (let j = 0; j < 6; j++)
+        rounded(0, 0.016 + j * 0.022, 0, 0.419, 0.01, 0.319, j % 2 ? 0xc99c62 : 0xd9ac77)
+      for (let i = -5; i <= 5; i++) box(i * 0.035, 0.066, -0.16, 0.009, 0.128, 0.01, walnut)
+    })
+    detail(1, () => {
+      for (let j = 0; j < 3; j++) {
+        const y = 0.126 + j * 0.059
+        pad(0, y, 0, 0.339 - j * 0.019, 0.062, 0.249, j === 1 ? cream : old ? 0xa58661 : 0x567c92)
+        for (const x of [-0.114, 0.114]) box(x, y, -0.126, 0.012, 0.046, 0.006, j === 1 ? walnut : cream)
+      }
+    })
+  })
+  detail(1, () => {
+    // Scuffed leather shoes under the coat hooks, laces on the sneakers in №152.
+    if (old) {
+      for (const x of [7.17, 7.96])
+        for (const s of [-1, 1])
+          at(x + s * 0.092, 0.009, 11.982, PI + 0.115 * s, () => {
+            rounded(0, 0.024, 0, 0.147, 0.044, 0.34, ink)
+            oval(0, 0.073, 0.043, 0.074, 0.058, 0.143, walnut)
+            rounded(0, 0.11, -0.077, 0.141, 0.161, 0.164, walnut)
+            oval(0, 0.19, -0.077, 0.053, 0.012, 0.064, ink)
+            for (let i = 0; i < 3; i++)
+              bar(-0.046, 0.151 - i * 0.012, i * 0.023, 0.046, 0.151 - i * 0.012, i * 0.023, 0.005, 0xb4885c)
+          })
+    } else
+      for (let j = -1; j <= 1; j++)
+        for (const d of [-1, 1]) {
+          const x = 6.772 + j * 0.465 + d * 0.086
+          for (let k = 0; k < 4; k++)
+            bar(
+              x - 0.039,
+              0.314 - 0.005 * k,
+              9.033 + k * 0.022,
+              x + 0.039,
+              0.314 - 0.005 * k,
+              9.048 + k * 0.022,
+              0.004,
+              cream,
+            )
+        }
+  })
+  drawing.root = zones.kitchen
+  const potX = old ? 0.616 : 0.784,
+    potY = old ? 0.99 : 1.03,
+    potZ = old ? 2.505 : 3.12
+  at(potX, potY, potZ, 0, () => {
+    prop('pot_enamel_01', [0, 0, 0], [0.35, 0.235, 0.24], 0, () => {
+      bar(0, 0, 0, 0, 0.176, 0, 0.12, old ? 0x609389 : 0xb43b32)
+      bar(0, 0.174, 0, 0, 0.19, 0, 0.124, ink)
+      oval(0, 0.19, 0, 0.117, 0.026, 0.117, cream)
+      bar(0, 0.211, 0, 0, 0.234, 0, 0.031, ink)
+      for (const s of [-1, 1]) rim(s * 0.132, 0.135, 0, 0.037, 0.009, ink)
+    })
+  })
+  detail(1, () => {
+    if (!old) {
+      // Two bread slots, a sprung lever and a coiled power lead on the prep counter.
+      at(1.37, 0.978, 2.77, 0.16, () => {
+        rounded(0, 0.109, 0, 0.348, 0.206, 0.196, metal)
+        rounded(0, 0.019, 0, 0.36, 0.038, 0.203, ink)
+        for (const s of [-1, 1]) {
+          rounded(0, 0.214, 0.043 * s, 0.296, 0.009, 0.035, ink)
+          rounded(0.041 * s, 0.225, 0.043 * s, 0.151, 0.041, 0.022, 0xc48949)
+        }
+        box(0.176, 0.122, 0, 0.012, 0.1, 0.015, ink)
+        rounded(0.192, 0.153, 0, 0.051, 0.021, 0.044, ink)
+        disc(0.127, 0.072, 0.101, 0.027, 0.02, ink)
+        bend(
+          [
+            [0.12, 0.019, 0.1],
+            [0.181, 0.006, 0.173],
+            [0.093, 0.006, 0.204],
+            [-0.098, 0.006, 0.168],
+            [-0.183, 0.006, 0.226],
+          ],
+          0.006,
+          ink,
+        )
+        box(-0.195, 0.017, 0.229, 0.056, 0.031, 0.04, ink)
+      })
+      for (let j = 0; j < 3; j++) jar(1.753, 0.98, 2.62 + j * 0.168, j)
+    } else {
+      // Tea tin and preserving jars on the oak counter.
+      for (let j = 0; j < 3; j++) {
+        const z = 0.796 + j * 0.269
+        bar(0.78, 0.939, z, 0.78, 1.116, z, 0.097, [0x8e3724, 0x5d7452, 0xa98350][j])
+        bar(0.78, 1.111, z, 0.78, 1.132, z, 0.101, brass)
+        box(0.878, 1.034, z, 0.005, 0.073, 0.095, cream)
+      }
+    }
+  })
   drawing.root = zones.kitchen
   detail(1, () => {
     if (!old) {
@@ -4040,18 +4141,20 @@ function makeFlat(num) {
       mug(x + 0.315, y, z + 0.61, 0xb66643)
       const bowlX = x + 0.125,
         bowlZ = z - 0.12
-      vessel(
-        bowlX,
-        y,
-        bowlZ,
-        [
-          [0.088, 0],
-          [0.168, 0.116],
-          [0.152, 0.123],
-          [0.076, 0.015],
-          [0.001, 0.014],
-        ],
-        porcelain,
+      prop('wooden_bowl_01', [bowlX, y, bowlZ], [0.353, 0.117, 0.353], 0, () =>
+        vessel(
+          bowlX,
+          y,
+          bowlZ,
+          [
+            [0.088, 0],
+            [0.168, 0.116],
+            [0.152, 0.123],
+            [0.076, 0.015],
+            [0.001, 0.014],
+          ],
+          porcelain,
+        ),
       )
       for (let j = 0; j < 4; j++)
         oval(
@@ -4091,6 +4194,46 @@ function makeFlat(num) {
       const z = Z - 0.194 + j * 0.202
       rounded(2.645, 0.77, z, 0.087, 0.211, 0.108, [0x5b8386, 0xd3a768, 0xd1d8b7][j])
       bar(2.645, 0.869, z, 2.645, 0.899, z, 0.031, ink)
+    }
+  })
+  drawing.root = zones.living
+  detail(1, () => {
+    if (!old) {
+      // Wired gamepads and a compact charging hub on the low table.
+      at(6.578, 0.665, 8.034, 0, () => {
+        rounded(0, 0.021, -0.284, 0.229, 0.042, 0.08, ink)
+        for (const s of [-1, 1]) {
+          const x = s * 0.175
+          bend(
+            [
+              [s * 0.061, 0.018, -0.255],
+              [s * 0.105, 0.007, -0.186],
+              [x + 0.038, 0.007, -0.161],
+              [x - 0.025, 0.007, -0.054],
+              [x, 0.028, 0.024],
+            ],
+            0.005,
+            ink,
+          )
+          at(x, 0, 0.092, s * 0.21, () => {
+            const shell = s > 0 ? cream : 0x323346
+            rounded(0, 0.033, 0, 0.218, 0.048, 0.118, shell)
+            for (const a of [-1, 1]) {
+              oval(0.093 * a, 0.034, 0.044, 0.043, 0.035, 0.092, shell).rotation.y = a * 0.27
+              bar(a * 0.047, 0.057, 0.032, a * 0.047, 0.078, 0.032, 0.019, ink)
+              bar(a * 0.047, 0.078, 0.032, a * 0.047, 0.083, 0.032, 0.023, 0x54565e)
+            }
+            box(-0.075, 0.061, -0.019, 0.05, 0.01, 0.015, 0x101117)
+            box(-0.075, 0.061, -0.019, 0.015, 0.01, 0.05, 0x101117)
+            for (let k = 0; k < 4; k++) {
+              const u = 0.076 + 0.022 * Math.cos((k * PI) / 2),
+                v = -0.018 + 0.022 * Math.sin((k * PI) / 2)
+              bar(u, 0.055, v, u, 0.068, v, 0.009, [0xd54932, 0x428e73, 0x397dce, gold][k])
+            }
+          })
+        }
+      })
+      plant(6.387, 0.665, 7.785, 0.51)
     }
   })
   drawing.root = zones.living
@@ -4182,6 +4325,53 @@ function makeFlat(num) {
         bar(12.333, 1.009, 2.448 + j * 0.119, 12.333, 1.026, 2.448 + j * 0.119, 0.056, oak)
       }
     }
+  })
+  drawing.root = zones.bedroom
+  detail(1, () => {
+    if (old) {
+      // A brass alarm clock and spectacles between the bedside lamp and the vase.
+      at(12.41, 0.94, 4.694, PI / 2, () => {
+        disc(0, 0.143, 0, 0.115, 0.078, brass)
+        disc(0, 0.143, 0.043, 0.102, 0.008, cream)
+        for (const s of [-1, 1]) {
+          bar(0.061 * s, 0.078, 0, 0.081 * s, 0, 0, 0.013, brass)
+          oval(0.084 * s, 0.244, 0, 0.056, 0.032, 0.041, brass).rotation.z = -s * 0.51
+        }
+        for (let i = 0; i < 12; i++) {
+          const a = (i * PI) / 6
+          box(0.089 * Math.sin(a), 0.143 + 0.089 * Math.cos(a), 0.05, 0.006, 0.016, 0.005, ink).rotation.z =
+            -a
+        }
+        bar(0, 0.143, 0.055, 0.06, 0.19, 0.055, 0.005, ink)
+        bar(0, 0.143, 0.055, -0.05, 0.146, 0.055, 0.007, ink)
+        for (const s of [-1, 1]) {
+          rim(0.043 * s, 0.011, 0.227, 0.037, 0.003, brass).rotation.x = PI / 2
+          bar(0.08 * s, 0.009, 0.24, 0.082 * s, 0.009, 0.116, 0.003, walnut)
+        }
+        bar(-0.01, 0.01, 0.228, 0.01, 0.01, 0.228, 0.003, brass)
+      })
+      plant(12.724, 0.94, 5.052, 0.61, true)
+    } else {
+      at(11.957, 2.134, 8.034, PI / 2, () => {
+        disc(0, 0, 0, 0.185, 0.054, ink)
+        disc(0, 0, 0.03, 0.165, 0.009, cream)
+        for (let i = 0; i < 12; i++) {
+          const a = (i * PI) / 6
+          box(0.141 * Math.sin(a), 0.141 * Math.cos(a), 0.039, 0.009, 0.023, 0.006, ink).rotation.z = -a
+        }
+        bar(0, 0, 0.044, -0.086, 0.034, 0.044, 0.008, ink)
+        bar(0, 0, 0.045, 0.042, 0.114, 0.045, 0.005, ink)
+      })
+    }
+    const x = old ? 12.748 : 12.46,
+      y = old ? 0.94 : 0.883,
+      z = old ? 4.575 : 5.98
+    for (let i = 0; i < 3; i++)
+      at(x, y + i * 0.041, z, 0.137 * i, () => {
+        rounded(0, 0.02, 0, 0.251, 0.04, 0.18, [0x7d4634, 0x274663, 0x496049][i])
+        box(0.005, 0.02, 0, 0.247, 0.028, 0.176, cream)
+        box(-0.091, 0.02, 0.09, 0.019, 0.034, 0.004, gold)
+      })
   })
   zone()
 

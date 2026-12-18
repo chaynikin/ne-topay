@@ -12,8 +12,12 @@ These [Poly Haven](https://polyhaven.com) models and textures are [CC0](https://
 | [cardboard_box_01](https://polyhaven.com/a/cardboard_box_01) | Delivery parcel |
 | [modular_pipes](https://polyhaven.com/a/modular_pipes) | Metal risers beside the radiators |
 | [vintage_cabinet_01](https://polyhaven.com/a/vintage_cabinet_01) | Bedroom storage in №145 |
+| [wicker_basket_01](https://polyhaven.com/a/wicker_basket_01) | Laundry on both washers |
+| [pot_enamel_01](https://polyhaven.com/a/pot_enamel_01) | Kitchen in both flats |
+| [antique_ceramic_vase_01](https://polyhaven.com/a/antique_ceramic_vase_01) | Bedroom in №145 |
+| [wooden_bowl_01](https://polyhaven.com/a/wooden_bowl_01) | Fruit bowl in №152 |
 
-The 1K glTF downloads were checked against the Poly Haven API checksums. The GLBs contain simplified meshes, embedded textures and no external dependencies. Only the straight metal segment is included from the pipe kit. Geometry was optimized with glTF Transform and Meshoptimizer. The loader is bundled with the existing Three.js r170 engine under its MIT license.
+The four small household props above use 512 px embedded maps. The 1K glTF downloads were checked against the Poly Haven API checksums. The GLBs contain simplified meshes, embedded textures and no external dependencies. Only the straight metal segment is included from the pipe kit. Geometry was optimized with glTF Transform and Meshoptimizer. The loader is bundled with the existing Three.js r170 engine under its MIT license.
 
 Each surface uses the diffuse, OpenGL normal and roughness channels at 1024 × 1024.
 
