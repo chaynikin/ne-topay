@@ -1,6 +1,7 @@
 // Run with node --test tests/campaign.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { interior } from '../js/state.js'
 import {
   game,
   fresh,
@@ -17,6 +18,7 @@ import {
 } from '../js/campaign.js'
 
 test.beforeEach(() => {
+  interior.flatWorld = { num: 152 }
   for (const key of Object.keys(game)) delete game[key]
   Object.assign(game, fresh([0, 5], 1, 'normal'))
 })
@@ -53,6 +55,21 @@ test('fast-forward checks all six, including unselected teammates', () => {
   addNoise(8)
   assert.equal(game.fast, false)
   assert.equal(fastOK(), false)
+})
+
+test('only actions inside apartment 152 contribute to apartment noise', () => {
+  game.noise = 1
+  game.fast = true
+  for (const location of [null, { num: 145 }]) {
+    interior.flatWorld = location
+    for (const amount of [1.25, 8, 20, 12, 24]) addNoise(amount)
+    assert.equal(game.noise, 1)
+    assert.equal(game.fast, true)
+  }
+  interior.flatWorld = { num: 152 }
+  addNoise(8)
+  assert.equal(game.noise, 9)
+  assert.equal(game.fast, false)
 })
 
 test('insulation, thunder and drilling modify the noise source', () => {

@@ -675,7 +675,8 @@ export function frameGame(elapsed) {
         (p.calm > clock ? 0.6 : 1)),
   )
   if (!g.vibe) return finish('Вайб иссяк. Друзья разругались и ушли домой.')
-  if (g.noise > 5) {
+  // Residual apartment noise fades without alerting Granny once everyone leaves.
+  if (g.noise > 5 && (home() || remote((q) => q.zone === 152))) {
     g.quiet = 0
     const hearing =
       (g.day >= 10 || g.mode === 'hard' ? 1.5 : 1) *
@@ -1244,6 +1245,7 @@ function commands(tab = 0) {
       }
       if (day === 99 && !g.event)
         add('Громкая прощальная вечеринка', () => {
+          if (!home()) return
           raise(35)
           g.noise = 100
           g.mess = 100

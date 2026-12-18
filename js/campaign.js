@@ -1,3 +1,5 @@
+import { interior } from './state.js'
+
 // Values stored in checkpoints are plain data. No live scene or UI references.
 export const team = [
   ['Даня', 'Ключ и заказы', 'Соседи узнают на лестнице', 'VIP-скидка и убеждение', 0xdeddda],
@@ -116,7 +118,7 @@ export const price = (id, item) =>
     item.price * (game.sale && item.shop === 1 ? 0.3 : 1) * (game.id === 0 ? 1 - (level() - 1) * 0.05 : 1),
   )
 export function addNoise(n) {
-  if (!game.active || game.thunder || game.drill) return
+  if (!game.active || interior.flatWorld?.num !== 152 || game.thunder || game.drill) return
   game.noise = Math.min(100, game.noise + n * (game.foam ? 0.72 : 1))
   if (game.noise > 2) game.fast = false
 }
