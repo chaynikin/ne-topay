@@ -1,3 +1,4 @@
+import { grannyPace } from './stairs.js'
 import { T } from './vendor/three.js'
 import { drawing } from './state.js'
 import { at, group, obj, oval, bar, disc, rim, spot, dynamic } from './world.js'
@@ -547,7 +548,7 @@ export function buildGranny({ paint, surfaceGrid, movable }) {
   let phase = 0
   function pose(dt, time, walk, direction, strike, gripping = false) {
     const stride = T.MathUtils.smoothstep(Math.min(walk, 3 - walk), 0, 0.19)
-    phase += dt * 8.6 * stride
+    phase += dt * grannyPace * 8.6 * stride
     const breath = sin(time * 2.2)
     torso.position.y = 0.004 * breath + 0.021 * stride * Math.abs(sin(phase))
     torso.rotation.x = 0.008 * breath - 0.044 * strike

@@ -1,3 +1,4 @@
+import { surfaceSlot } from './assets.js'
 import { goal } from './pitch.js'
 import { room as network } from './coop.js'
 import { callLift } from './sync.js'
@@ -2308,7 +2309,9 @@ function trackTexture(tex) {
   sources.get(src).views.add(tex)
 }
 
+let asphaltQuality
 function applyQuality() {
+  asphaltQuality?.(tier)
   const cap = presets[tier].texture
   if (tier !== 0) for (const { mesh } of detailRanges) mesh.visible = true
   for (const o of qualityExtras) o.visible = tier > 0
@@ -3020,6 +3023,7 @@ async function buildWorld(progress) {
   const poured = finish(0xbcb9b2, 'cement', 3.8)
 
   const tarmac = finish(0x626671, 'asphalt', 6.7)
+  asphaltQuality = surfaceSlot(tarmac, 'asphalt_01')
 
   zinc = new T.MeshStandardMaterial({ color: 0xb8c1c6, metalness: 0.29, roughness: 0.63 })
 

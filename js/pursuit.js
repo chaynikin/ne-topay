@@ -1,4 +1,4 @@
-import { hallway, patrolPosition, stairRoute, stairY } from './stairs.js'
+import { chaseSpeed, hallway, patrolPosition, stairRoute, stairY } from './stairs.js'
 import { entrances, portals, doors, lobbyLeaves, obstructed, riding, streetWall } from './world.js'
 import { homes, ensureFlat } from './apartments.js'
 import { nearEdge } from './player.js'
@@ -220,7 +220,7 @@ export function pursue(dt, announce, caught) {
     path = route(c, c.last)
     replan = g.elapsed + 0.24
   }
-  let remaining = dt * 3.35
+  let remaining = dt * chaseSpeed
   while (path.length && remaining > 0) {
     const next = path[0],
       d = distance(c, next)
@@ -239,5 +239,5 @@ export function pursue(dt, announce, caught) {
     remaining -= d
     if (t === 1) path.shift()
   }
-  c.moving = remaining < dt * 3.35
+  c.moving = remaining < dt * chaseSpeed
 }

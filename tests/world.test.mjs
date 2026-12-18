@@ -74,3 +74,12 @@ test('feet meet the top of every tread in both directions', () => {
     assert.equal(treadY(stairY(6, x, -0.93)), 16.5 - i / 6)
   }
 })
+
+test('Granny takes a third off her pace without changing the route', async () => {
+  const { patrolSeconds, chaseSpeed, phoneWalkRate } = await import('../js/stairs.js')
+  assert.equal(patrolSeconds, 22.5)
+  assert.ok(chaseSpeed < 2.42 && chaseSpeed >= 3.35 * 0.65)
+  assert.ok(3 / phoneWalkRate > 10 && 3 / phoneWalkRate < 12)
+  assert.deepEqual(patrolPosition(patrolSeconds + 8), patrolPosition(patrolSeconds))
+  assert.equal(patrolPosition(patrolSeconds / 2).y, 15)
+})

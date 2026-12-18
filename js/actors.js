@@ -1,6 +1,6 @@
 import { WB } from './delivery.js'
 import { grannyPosition } from './pursuit.js'
-import { flight, hallway, resident, treadY, walk } from './stairs.js'
+import { grannyPace, patrolSeconds, flight, hallway, resident, treadY, walk } from './stairs.js'
 import { character, football } from './characters.js'
 import { order } from './ui.js'
 import { room as network, occupied } from './coop.js'
@@ -345,9 +345,9 @@ function granny(dt, room) {
   }
   if (out && position.zone === zone()) {
     put(room?.scene || scene, patrol.base, x, position.zone === 2 ? treadY(y) : y, z, angle)
-    const moving = g.chase ? g.chase.moving : g.patrol > 0 && g.patrol <= 15
+    const moving = g.chase ? g.chase.moving : g.patrol > 0 && g.patrol <= patrolSeconds
     patrol.pose(dt, clock, moving ? 1 : 0, 1, 0)
-    const step = Math.floor(clock * (g.chase ? 3.8 : 2.2))
+    const step = Math.floor(clock * grannyPace * (g.chase ? 3.8 : 2.2))
     if (moving && lastStep !== step) {
       lastStep = step
       tone('danger', 109, 0.2, 0.19 / (1 + Math.hypot(x - p.x, y - p.y, z - p.z) * 0.25), 'triangle', 38)
@@ -448,7 +448,8 @@ export function drawActors(dt) {
   }
   let inspector
   if (!room && p.entrance === 2 && !p.out) {
-    const visit = (id, pos, moving) => visitor(id, pos.x, treadY(pos.y), origin + pos.z, pos.angle, moving ? 1 : 0)
+    const visit = (id, pos, moving) =>
+      visitor(id, pos.x, treadY(pos.y), origin + pos.z, pos.angle, moving ? 1 : 0)
     for (const [id, floor] of [
       ['lyuba', 3],
       ['drill', 7],

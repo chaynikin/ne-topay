@@ -253,7 +253,7 @@ article .red {
 }
 @media (max-aspect-ratio: 1/1) {
   .intro #shade {
-    background: linear-gradient(0deg, #050505f5, #07070799 53%, transparent 90%);
+    background: linear-gradient(90deg, #050505eb, #07070782 56%, transparent);
   }
 }
 @media (max-width: 700px), (max-height: 530px) {
@@ -2421,11 +2421,50 @@ html:not(.touch) #mapKey,
 
 #home #cover {
   position: fixed;
-  inset: 50% auto auto 50%;
-  transform: translate(-50%, -50%);
+  top: 50%;
+  left: max(7vw, var(--left));
+  transform: translateY(-50%);
   display: grid;
-  gap: 14px;
-  width: min(84vw, 350px);
+  gap: clamp(10px, 1.8dvh, 18px);
+  width: min(43vw, 72dvh, 620px);
+  container-type: inline-size;
+}
+#cover header {
+  margin-bottom: clamp(6px, 3dvh, 32px);
+  color: var(--paper);
+  white-space: nowrap;
+}
+#cover h1 {
+  margin: 0;
+  font: bold 22cqw/1.12 var(--type);
+  letter-spacing: 0.006em;
+  text-shadow: 0 4px 14px #000, 0 0 26px #8f241e50;
+}
+#cover h1 span {
+  color: var(--accent);
+  text-shadow: 0 0 18px #ee392767;
+}
+#cover p {
+  margin: 1.5cqw 0 0;
+  font-size: 5.4cqw;
+  letter-spacing: 0.18em;
+  color: #decdb4;
+}
+@media (max-aspect-ratio: 1/1) {
+  #home #cover {
+    width: min(78vw, 490px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #home:not([inert]) #cover {
+    animation: reveal-menu 380ms ease-out;
+  }
+  @keyframes reveal-menu {
+    from {
+      opacity: 0;
+      translate: -10px 0;
+    }
+  }
 }
 #home #cover button,
 #mode > button {
@@ -2434,7 +2473,12 @@ html:not(.touch) #mapKey,
   height: clamp(48px, 8vh, 64px);
   font-size: clamp(14px, 3.6vw, 19px);
 }
-#home #start {
+#home #cover button {
+  max-width: min(350px, 86cqw);
+  justify-content: flex-start;
+  padding-inline: clamp(16px, 5cqw, 30px);
+}
+#home #cover #start {
   font-size: 25px;
 }
 #config {

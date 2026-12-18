@@ -36,7 +36,7 @@ glass.onBeforeCompile = (shader) => {
     )
 }
 
-export function glazing(home, { rect, furnish, movable, finish, metal, cream }) {
+export function glazing(home, { rect, furnish, prop, movable, finish, metal, cream }) {
   const windows = (home.windows = [])
   function radiator(x, width) {
     const count = Math.floor((home.num === 152 ? width - 0.42 : Math.min(width - 0.19, 1.66)) / 0.104)
@@ -51,7 +51,10 @@ export function glazing(home, { rect, furnish, movable, finish, metal, cream }) 
       bar(x - width / 2 - 0.052, y, 0.196, x + span / 2 + 0.033, y, 0.196, 0.03, cream)
       bar(x - span / 2 - 0.067, y, 0.196, x - span / 2 + 0.007, y, 0.196, 0.044, metal)
     }
-    bar(x - width / 2 - 0.052, 0, 0.196, x - width / 2 - 0.052, 2.84, 0.196, 0.024, cream)
+    const pipeX = x - width / 2 - 0.052
+    prop('modular_pipes', [pipeX, 0, 0.196], [0.048, 2.84, 0.048], 0, () =>
+      bar(pipeX, 0, 0.196, pipeX, 2.84, 0.196, 0.024, cream),
+    )
   }
   return function bank(room, x, z, width, wall, count = 2) {
     const balcony = room === 'balcony',

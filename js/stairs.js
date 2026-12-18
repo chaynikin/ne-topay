@@ -38,8 +38,13 @@ export function walk(path, fraction) {
     left -= length
   }
 }
+// Only travel time scales. Trap delays and the door encounter keep their original timers.
+export const grannyPace = 2 / 3
+export const patrolSeconds = 15 / grannyPace
+export const chaseSpeed = 3.35 * grannyPace
+export const phoneWalkRate = 0.412 * grannyPace
 const visit = [hallway(5), ...flight(5), hallway(6)]
-export const patrolPosition = (remaining) => walk(visit, 1 - remaining / 15)
+export const patrolPosition = (remaining) => walk(visit, 1 - remaining / patrolSeconds)
 export function resident(floor, time) {
   const path = [hallway(floor, -5.85), ...flight(floor).slice(0, 4)]
   const t = (time + floor * 3) % 28

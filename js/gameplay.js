@@ -1,6 +1,6 @@
 import { WB, daySeconds, advanceShipment, atPickup, pickupNotice } from './delivery.js'
 import { pursue } from './pursuit.js'
-import { resident } from './stairs.js'
+import { resident, patrolSeconds } from './stairs.js'
 import { newBall, kickBall, rollBall } from './pitch.js'
 import { drawPortraits } from './actors.js'
 import { room, mine, canControl, occupied, participating, vote, votes } from './coop.js'
@@ -285,7 +285,7 @@ function investigate() {
   if (g.chase || g.patrol || g.event || g.decoy) return
   g.fast = false
   g.away = 0
-  g.patrol = 15 + (g.wire ? 8 : 0) + (g.secrets.cat ? 10 : 0)
+  g.patrol = patrolSeconds + (g.wire ? 8 : 0) + (g.secrets.cat ? 10 : 0)
   g.stats.visits++
   g.cool.granny = g.elapsed + 120
   if (g.secrets.cat) sound(450, 0.6, 0.1, 'sine', 880)

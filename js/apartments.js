@@ -1,3 +1,5 @@
+import { modelSlot, surfaceSlot } from './assets.js'
+import { phoneWalkRate } from './stairs.js'
 import { WB } from './delivery.js'
 import { room as network } from './coop.js'
 import { game, outage, addNoise } from './campaign.js'
@@ -532,6 +534,17 @@ function makeFlat(num) {
   roomScene.background = new T.Color(0x151825)
   roomScene.fog = new T.FogExp2(old ? 0x271916 : 0x493733, old ? 0.028 : 0.014)
   const home = { num, scene: roomScene, solid: [], targets: [], leaves: [], walls: [] }
+  const upgrades = []
+  function prop(id, position, size, angle, draw) {
+    // Bake only this item's visuals. Its gameplay targets and contacts
+    // are still registered by the original builder at every quality.
+    at(0, 0, 0, 0, () => {
+      const fallback = drawing.root
+      draw()
+      movable(fallback)
+      upgrades.push(modelSlot(fallback, id, position, size, angle))
+    })
+  }
   const F = finishes(old),
     { oak, boards, paper, rug, quilt, lace, rnd } = F
   // Separate furniture batches so fully occluded rooms cost no draw calls.
@@ -592,6 +605,10 @@ function makeFlat(num) {
     }
     return fabrics.get(color)
   }
+  if (!old) {
+    upgrades.push(surfaceSlot(wallpaper, 'grey_plaster'), surfaceSlot(boards, 'oak_wood_planks'))
+  }
+  upgrades.push(surfaceSlot(F.china, 'interior_tiles'))
   const linen = weave(0xfff4df)
   F.check.roughness = 0.46
   F.wet.roughness = 0.42
@@ -1007,7 +1024,7 @@ function makeFlat(num) {
   down(6.72, -2.45, 0, trim)
   down(11.05, -2.45, 0, trim)
   const balconyX = old ? 9.295 : 8.475
-  const bank = glazing(home, { rect, furnish, movable, finish: old ? oak : cream, metal, cream })
+  const bank = glazing(home, { rect, furnish, prop, movable, finish: old ? oak : cream, metal, cream })
   const livingLeft = old ? 6.97 : 7.73,
     livingRight = old ? 10.04 : 10.98
   across(5.9, livingLeft, 0, wallpaper)
@@ -2466,10 +2483,12 @@ function makeFlat(num) {
         for (let s of [-1, 1]) box(u, 0.965, v, 0.322, 0.027, 0.023, metal).rotation.y = s * 0.786
       }
     if (old) {
-      oval(0.57, 1.119, 3.32, 0.206, 0.19, 0.206, cream)
-      bar(0.58, 1.037, 3.32, 0.829, 1.214, 3.35, 0.052, cream)
-      rim(0.57, 1.261, 3.32, 0.14, 0.024, walnut)
-      oval(0.57, 1.3, 3.32, 0.074, 0.037, 0.074, ink)
+      prop('vintage_electric_kettle', [0.57, 0.98, 3.32], [0.39, 0.37, 0.3], 0, () => {
+        oval(0.57, 1.119, 3.32, 0.206, 0.19, 0.206, cream)
+        bar(0.58, 1.037, 3.32, 0.829, 1.214, 3.35, 0.052, cream)
+        rim(0.57, 1.261, 3.32, 0.14, 0.024, walnut)
+        oval(0.57, 1.3, 3.32, 0.074, 0.037, 0.074, ink)
+      })
       rounded(3.28, 0.812, 0.187, 0.375, 0.047, 0.234, oak)
       plant(3.28, 0.837, 0.198, 0.61, true)
     }
@@ -2527,7 +2546,12 @@ function makeFlat(num) {
       oval(TX + 0.218, 1.076, TZ - 0.285, 0.029, 0.026, 0.029, ink)
       mug(TX + 0.464, 0.884, TZ + 0.014, porcelain)
     })
-    for (let i of [-1, 1]) chair(TX, TZ + i * 1.103, i < 0 ? PI : 0)
+    for (const i of [-1, 1]) {
+      const z = TZ + i * 1.103
+      prop('dining_chair_02', [TX, 0, z], [0.46, 1.01, 0.49], i < 0 ? 0 : PI, () =>
+        chair(TX, z, i < 0 ? PI : 0),
+      )
+    }
     at(TX - 0.207, 0.885, TZ, 0, () => {
       bar(0, 0, 0, 0, 0.061, 0, 0.182, brass)
       bar(0, 0.063, 0, 0, 0.183, 0, 0.106, brass)
@@ -2600,6 +2624,7 @@ function makeFlat(num) {
   zone('living')
   // Lounge
   const cloth = old ? quilt : weave(0x625b58)
+  if (!old) upgrades.push(surfaceSlot(cloth, 'denim_fabric'))
   let backFrame
   function couch(X, Z, w, d, side, m) {
     furnish(X, Z, w, d)
@@ -3382,7 +3407,9 @@ function makeFlat(num) {
     plant(10.562, 0.847, -2.15, 1.399, false, true)
     plant(7.156, 0.846, -2.163, 0.95, false, true)
   } else {
-    plant(10.612, 0.028, -0.584, 1.147)
+    prop('potted_plant_01', [10.612, 0.028, -0.584], [0.49, 1.1, 0.52], 0, () =>
+      plant(10.612, 0.028, -0.584, 1.147),
+    )
     furnish(10.612, -0.584, 0.456, 0.459)
     bar(9.884, 0.824, -2.277, 9.884, 2.493, -2.277, 0.026, 0xc19661)
     bar(6.91, 0.962, -2.266, 10.904, 0.962, -2.266, 0.035, metal)
@@ -3423,9 +3450,11 @@ function makeFlat(num) {
   if (!old)
     at(0, 0, 0, 0, () => {
       home.packet = drawing.root
-      box(0, 0.221, 0, 0.646, 0.44, 0.432, 0xc59561)
-      box(0, 0.225, 0, 0.098, 0.455, 0.442, 0x9e5932)
-      label('5', 0, 0.23, 0.223, 0.201, 0.204, '#ffecda', '#bc3128')
+      prop('cardboard_box_01', [0, 0, 0], [0.432, 0.44, 0.646], PI / 2, () => {
+        box(0, 0.221, 0, 0.646, 0.44, 0.432, 0xc59561)
+        box(0, 0.225, 0, 0.098, 0.455, 0.442, 0x9e5932)
+        label('5', 0, 0.23, 0.223, 0.201, 0.204, '#ffecda', '#bc3128')
+      })
       movable(drawing.root)
     })
   zone('bedroom')
@@ -3543,7 +3572,9 @@ function makeFlat(num) {
         vase(17.06, 2.447, z, i === 0 ? porcelain : 0x507877)
       }
     })
-    cabinet(16.901, 2.135, 2.521, 2.193, 1.095, oak, -PI / 2, 3)
+    prop('vintage_cabinet_01', [16.901, 0, 2.135], [2.521, 2.193, 1.095], -PI / 2, () =>
+      cabinet(16.901, 2.135, 2.521, 2.193, 1.095, oak, -PI / 2, 3),
+    )
     rounded(16.911, 2.358, 2.228, 0.797, 0.287, 1.483, walnut)
     cabinet(12.524, 4.839, 2.078, 0.902, 0.871, oak, PI / 2, 3)
     box(12.524, 0.927, 4.839, 0.946, 0.021, 2.136, lace)
@@ -3722,19 +3753,21 @@ function makeFlat(num) {
           for (let a of [-1, 1]) box(a * 0.519, -0.01, -0.28, 0.022, 0.201, 0.533, cream)
         })
       }
-    couch(16.477, 7.991, 2.047, 3.793, 1, weave(0xb8a799))
-    for (let i = 0; i < 3; i++)
-      pad(
-        16.907,
-        0.956,
-        9.165 - i * 0.786,
-        0.295,
-        0.674,
-        0.673,
-        i === 2 ? paper : weave(i ? 0xc18b49 : 0x397f83),
-        true,
-      ).rotation.set(-0.25, 0, -0.34)
-    fold(16.204, 0.698, 9.179, 1.231, 0x637e88)
+    prop('Sofa_01', [16.477, 0, 7.991], [3.793, 1.39, 2.047], -PI / 2, () => {
+      couch(16.477, 7.991, 2.047, 3.793, 1, weave(0xb8a799))
+      for (let i = 0; i < 3; i++)
+        pad(
+          16.907,
+          0.956,
+          9.165 - i * 0.786,
+          0.295,
+          0.674,
+          0.673,
+          i === 2 ? paper : weave(i ? 0xc18b49 : 0x397f83),
+          true,
+        ).rotation.set(-0.25, 0, -0.34)
+      fold(16.204, 0.698, 9.179, 1.231, 0x637e88)
+    })
     rest(16.477, 7.991, 2.074, 3.793, 0.549, 'Диван-кровать')
     spot(11.942, 1.378, 6.239, 5.283, 2.42, 0, 0.35, true).rotation.y = PI / 2
     // A single straight worktop along the partition leaves the door return clear.
@@ -3749,10 +3782,12 @@ function makeFlat(num) {
     }
     box(12.58, 0.891, 6.364, 0.49, 0.014, 0.686, cream)
     plant(12.502, 0.888, 4.835, 0.86)
-    bar(12.61, 0.891, 7.13, 12.61, 0.942, 7.13, 0.174, ink)
-    bar(12.61, 0.932, 7.13, 12.536, 1.34, 7.13, 0.019, metal)
-    bar(12.536, 1.34, 7.13, 12.791, 1.52, 6.995, 0.019, metal)
-    obj(new T.CylinderGeometry(0.061, 0.157, 0.158, 16), 0x3b7977, 12.791, 1.442, 6.995)
+    prop('desk_lamp_arm_01', [12.61, 0.891, 7.13], [0.19, 0.65, 0.46], PI / 2, () => {
+      bar(12.61, 0.891, 7.13, 12.61, 0.942, 7.13, 0.174, ink)
+      bar(12.61, 0.932, 7.13, 12.536, 1.34, 7.13, 0.019, metal)
+      bar(12.536, 1.34, 7.13, 12.791, 1.52, 6.995, 0.019, metal)
+      obj(new T.CylinderGeometry(0.061, 0.157, 0.158, 16), 0x3b7977, 12.791, 1.442, 6.995)
+    })
     const bulb = oval(12.791, 1.353, 6.995, 0.078, 0.039, 0.078, flat(0xffeba1, 2))
     dynamic(bulb)
     const deskLight = point(12.791, 1.267, 6.995, 0xffca76, 1.211, 1.91)
@@ -4280,7 +4315,7 @@ function makeFlat(num) {
     home.granny.rotation.y = PI / 2
     character.hand.add(home.wrench)
     roomScene.add(home.granny)
-    home.walk = interior.distraction ? Math.min(3, (35 - interior.distraction) * 0.412) : 0
+    home.walk = interior.distraction ? Math.min(3, (35 - interior.distraction) * phoneWalkRate) : 0
   }
   // Lights are always rooted in the active scene, even when furniture is culled.
   home.lights = []
@@ -4326,6 +4361,7 @@ function makeFlat(num) {
   home.street = streetView(roomScene, num)
   home.quality = () => {
     home.street.quality(tier)
+    for (const apply of upgrades) apply(tier)
     home.dust.visible = tier > 0
     particles.setDrawRange(0, [0, 76, 156, 248][tier])
     for (const m of home.materials) {
@@ -5016,7 +5052,7 @@ function updateGranny(h, dt) {
   const distance = interior.distraction > 0 ? 1 : -1
   const door = h.leaves[2]
   if (interior.distraction || h.walk > 0.01) door.goal = 1
-  h.walk = clamp(h.walk + distance * dt * 0.412, 0, 3)
+  h.walk = clamp(h.walk + distance * dt * phoneWalkRate, 0, 3)
   const i = Math.min(2, Math.floor(h.walk)),
     t = h.walk - i,
     [a, b] = grannyPath[i],
@@ -5104,9 +5140,10 @@ function tickHome(dt, elapsed) {
   if ((!network.live || network.host) && interior.distraction) {
     const before = interior.distraction
     interior.distraction = Math.max(0, interior.distraction - step)
-    if (interior.distraction > 27 && Math.floor(before * 2) !== Math.floor(interior.distraction * 2))
+    const answered = 35 - 3 / phoneWalkRate
+    if (interior.distraction > answered && Math.floor(before * 2) !== Math.floor(interior.distraction * 2))
       uiTone(930, 0.251, interior.flatWorld?.num === 145 ? 0.126 : 0.033, 'triangle', 822)
-    if (before > 27 && interior.distraction <= 27) {
+    if (before > answered && interior.distraction <= answered) {
       say('Бабушка у телефона')
       messages.push(['Кирилл', 'Слышно, как бабушка отвечает в прихожей.'])
     }
