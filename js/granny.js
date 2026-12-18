@@ -546,7 +546,7 @@ export function buildGranny({ paint, surfaceGrid, movable }) {
     o.quaternion.setFromUnitVectors(up, axis.normalize())
   }
   let phase = 0
-  function pose(dt, time, walk, direction, strike, gripping = false) {
+  function pose(dt, time, walk, direction, strike, gripping = false, gestures) {
     const stride = T.MathUtils.smoothstep(Math.min(walk, 3 - walk), 0, 0.19)
     phase += dt * grannyPace * 8.6 * stride
     const breath = sin(time * 2.2)
@@ -577,6 +577,7 @@ export function buildGranny({ paint, surfaceGrid, movable }) {
         0.096 + swing + (s > 0 ? 0.28 * strike : 0),
       )
       hand.rotation.x = gripping && s > 0 ? 0.76 * (strike - 1) : 0.76
+      if (gestures?.[i]) hand.position.copy(gestures[i])
       wrist.copy(hand.position)
       wrist.x += s * 0.047
       wrist.z -= 0.036
@@ -590,5 +591,5 @@ export function buildGranny({ paint, surfaceGrid, movable }) {
     }
   }
   pose(0, 0, 0, 1, 0)
-  return { base, pose, hand: arms[1].hand }
+  return { base, pose, head, hands: arms.map((a) => a.hand), hand: arms[1].hand }
 }

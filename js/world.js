@@ -2427,6 +2427,11 @@ function roadUser(index, bus, id) {
   }
 }
 
+// Film vehicles share the fleet's geometry and materials, never its position or door state.
+export function filmBus(id) {
+  return roadPool.find((unit) => unit.bus && unit.id === id).body.clone()
+}
+
 function setTrafficLevel() {
   const count = presets[tier].traffic
   for (const unit of roadPool) unit.body.visible = false
@@ -6107,6 +6112,7 @@ export {
   drawCar,
   fleck,
   rounded,
+  rooms,
   yard,
   blocks,
   entrances,

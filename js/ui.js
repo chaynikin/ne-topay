@@ -704,6 +704,9 @@ function createPreferences() {
 
   $('bindings').insertAdjacentHTML('beforeend', '<p id=help></p>')
 
+  prefRow('interface', 'cutscenes', 'Кат-сцены')
+  $('cutscenes').insertAdjacentHTML('beforebegin', '<span aria-hidden="true" class="cutState"></span>')
+
   prefRow('interface', 'prompts', 'Подсказки действий')
 
   prefRow('interface', 'map', 'Мини-карта на улице')

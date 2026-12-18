@@ -1,3 +1,4 @@
+import { beginStory, bindCinema, finishStory } from './cutscenes.js'
 import { WB, daySeconds, advanceShipment, atPickup, pickupNotice } from './delivery.js'
 import { pursue } from './pursuit.js'
 import { resident, patrolSeconds } from './stairs.js'
@@ -165,6 +166,7 @@ function launch(saved) {
   $('survival').hidden = false
   play()
   transition(152)
+  beginStory(!!saved)
   if (saved) h.locked152 = saved.locked
   if (!saved && mobile) info('Нажми «Команда» для дел рядом. Открой дневник значком книги.')
   else if (!saved) info('100 дней без жалоб. Q · дела рядом, J · дневник выживания. Не забывай есть!')
@@ -172,7 +174,7 @@ function launch(saved) {
 }
 function finish(reason) {
   if (g.ending) return
-  document.querySelectorAll('dialog[open]').forEach((d) => d.close())
+  document.querySelectorAll('dialog[open]:not(#cinema)').forEach((d) => d.close())
   playingTask = false
   actions = []
   const win = !reason,
@@ -189,6 +191,9 @@ function finish(reason) {
   g.event = null
   g.task = null
   g.active = false
+  finishStory(win ? (legend ? 'legend' : 'quiet') : 'loss', () => summary(win, reason))
+}
+function summary(win, reason) {
   const a = g.stats
   panel(
     win ? 'ПОБЕДА   /   100 ДНЕЙ' : 'ПОРАЖЕНИЕ   /   ДЕНЬ ' + g.day,
@@ -827,42 +832,6 @@ function setup() {
   drawPortraits($('campaign').querySelectorAll('.portrait'), fullLength)
   $('campaign').querySelector('article').scrollTop = panelScroll
 }
-const chat = [
-  'Даня|Родители уехали. Сотню дней квартира наша. Только не топайте.',
-  'Кирилл|Ставлю мяч, что нас выселят ещё до завтрака.',
-  'Костя|Тише. Из 145-й слышно, как она достаёт гаечный ключ.',
-  'Демьян|А если обклеить дверь лотками для яиц?',
-  'Артемий|А если выиграть сто вечеров подряд? Без жалоб и звонков маме.',
-  'Борик|Спорим! Я за едой. Ночью поднимем её на верёвке.',
-  'Даня|Договорились. Сто дней, шесть друзей и ни одного звонка родителям.',
-]
-function story(n = 2) {
-  actions = []
-  panel(
-    'kokogram   /   6 в сети',
-    'Чат пацанов · 152',
-    chat
-      .slice(0, n)
-      .map((line) => {
-        const [sender, t] = line.split('|')
-        return '<div class="bubble"><b>' + sender + '</b> ' + t + '</div>'
-      })
-      .join('') +
-      '<footer>' +
-      button(
-        n >= 7 ? 'Принимаю пари' : n === 2 ? 'А что скажут соседи?' : 'Как продержаться сто дней?',
-        n >= 7
-          ? () => {
-              hidePanel()
-              $('mode').showModal()
-            }
-          : () => story(n + 3),
-        'red',
-      ) +
-      '</footer>',
-  )
-  $('campaign').firstChild.scrollTop = 9999
-}
 function paintHud() {
   const m = crew(),
     e = g.event
@@ -1494,16 +1463,17 @@ function commands(tab = 0) {
   )
 }
 export function bindCampaign() {
+  const chooseMode = () => $('mode').showModal()
+  // Handle skip before the handbook's capture listener consumes modal keys.
+  bindCinema(chooseMode)
   bindBook()
   bindRoom(launch, finish)
-  const chooseMode = () => $('mode').showModal()
   $('start').onclick = chooseMode
   $('closeMode').onclick = () => $('mode').close()
   $('solo').onclick = () => {
     $('mode').close()
     setup()
   }
-  $('prologue').onclick = () => story()
   $('campaign').onclick = (ev) => {
     if (playingTask && ev.target.closest('#pulse')) return hit()
     const b = ev.target.closest('[data-do]')

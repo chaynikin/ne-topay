@@ -90,6 +90,7 @@ const defaults = {
   mode: 'auto',
   touchSize: 100,
   opacity: 100,
+  cutscenes: true,
   prompts: true,
   map: true,
   haptic: true,

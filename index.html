@@ -173,6 +173,17 @@
         </footer>
       </article>
     </div>
+    <dialog id="cinema" aria-label="Кат-сцена">
+      <div id="filmFlash"></div>
+      <div id="filmTitle"></div>
+      <div id="filmCaption" aria-live="polite"></div>
+      <div id="filmEnd" hidden>
+        <strong>НЕ ТОПАЙ<span>!</span></strong>
+        <div><button id="filmPlay" class="red">В игру</button> <button id="filmMenu">В меню</button></div>
+      </div>
+      <button id="filmSkip" autofocus>Пропустить</button>
+    </dialog>
+    <div id="filmBanner" role="status" hidden></div>
     <div id="bootNotice" role="status">Загрузка игры…</div>
     <script type="module" src="./js/main.js"></script>
   </body>

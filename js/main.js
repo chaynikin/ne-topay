@@ -1,3 +1,4 @@
+import { filmFrame } from './cutscenes.js'
 import { textile } from './characters.js'
 import { room } from './coop.js'
 import { bindCampaign, frameGame } from './gameplay.js'
@@ -307,6 +308,7 @@ export function initSound() {
   audioNodes.drive.connect(audioNodes.motor)
   audioNodes.drive.start()
   hum = audio.createGain()
+  hum.gain.value = 0
   hum.connect(buses.ambient)
   let o = audio.createOscillator()
   o.frequency.value = 100
@@ -322,6 +324,7 @@ export function initSound() {
   wind = audio.createGain()
   src.buffer = b
   src.loop = true
+  wind.gain.value = 0.012
   src.connect(filter).connect(wind).connect(buses.ambient)
   src.start()
   setInterval(() => {
@@ -388,6 +391,11 @@ function requestDraw() {
 function frame(now) {
   queued = false
   if (gl.isContextLost()) return
+  if (filmFrame(now)) {
+    // Redraw the courtyard immediately on return, even with the software renderer.
+    previous = session.started ? now : 0
+    return requestDraw()
+  }
   if (!session.started && now - previous < (softwareGL ? 4500 : 49)) return requestDraw()
   if (!$('campaign').hidden && !game.task && !room.live) {
     previous = now
