@@ -437,6 +437,7 @@ export function drawActors(dt) {
   const origin = entrances[2]
   if (g.juggle && room?.num === 152 && !g.hidden && !g.ballTime)
     put(room.scene, actors.ball, 7.74, 0.13 + Math.abs(Math.sin(clock * 6)) * 0.53, 4.35)
+  if (room) return
   if (g.stars === 4) put(scene, actors.notice, 1.27, 1.55, origin - 4.6, -Math.PI / 2)
   if (g.wire) put(scene, actors.wire, 0.42, 13.5, origin - 0.9)
   if (g.day >= 20) put(scene, actors.cat, 0.92, 16.5, origin - 6.58, -1.5)
@@ -546,16 +547,13 @@ function fall(rain, range, snow) {
     pos.array[i] = range / 2 - ((rain.userData.seed[i] + range / 2 + clock * (snow ? 1.4 : 10)) % range)
   pos.needsUpdate = true
 }
-export function cameraWidget(ctx) {
+export function cameraWidget() {
   if (!feed) {
     const rt = new comp.renderTarget1.constructor(128, 80, { colorSpace: T.SRGBColorSpace })
     const camera = new T.PerspectiveCamera(88, 1.6, 0.04, 12)
-    const canvas = document.createElement('canvas')
-    canvas.width = 128
-    canvas.height = 80
-    feed = { rt, camera, canvas, data: new Uint8Array(128 * 80 * 4) }
+    feed = { rt, camera }
   }
-  const { rt, camera, canvas, data } = feed,
+  const { rt, camera } = feed,
     prev = r.getRenderTarget(),
     floor = floors[5],
     old = floor.visible,
@@ -567,22 +565,12 @@ export function cameraWidget(ctx) {
     floor.position.z = entrances[2]
     r.setRenderTarget(rt)
     r.render(scene, camera)
-    r.readRenderTargetPixels(rt, 0, 0, 128, 80, data)
   } finally {
     r.setRenderTarget(prev)
     floor.visible = old
     floor.position.z = z
   }
-  canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data.buffer), 128, 80), 0, 0)
-  ctx.save()
-  ctx.translate(260, 617)
-  ctx.scale(1, -1)
-  ctx.drawImage(canvas, 0, 0, 112, 74)
-  ctx.restore()
-  ctx.fillStyle = '#ffb277'
-  ctx.font = 'bold 14px Tsap-Tsarap, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.fillText('● Глазок', 315, 536)
+  return rt.texture
 }
 
 // Render through the game's existing WebGL context. Only the two preview

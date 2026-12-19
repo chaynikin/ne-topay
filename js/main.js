@@ -1,5 +1,5 @@
-import { filmFrame } from './cutscenes.js'
-import { textile } from './characters.js'
+import { filmFrame, activeStage } from './cutscenes.js'
+import { textile, releaseTextile } from './characters.js'
 import { room } from './coop.js'
 import { bindCampaign, frameGame } from './gameplay.js'
 import { game, night, outage } from './campaign.js'
@@ -62,6 +62,7 @@ import {
   applyQuality,
   buildWorld,
   prepareDetails,
+  releaseWorldTargets,
 } from './world.js'
 import { local, interact, updatePlayer, createHands, spawn, bindControls } from './player.js'
 import { homes, tickHome, renderFlat } from './apartments.js'
@@ -159,7 +160,10 @@ function resize() {
   let w = Math.max(1, innerWidth),
     h = Math.max(1, innerHeight),
     d = Math.min(devicePixelRatio || 1, presets[tier].pixelRatio)
-  d *= (drawing.roomScale * prefs.scale) / 100
+  d = Math.min(
+    (d * drawing.roomScale * prefs.scale) / 100,
+    auto || mobile ? Math.min(devicePixelRatio || 1, 1.5, presets[tier].pixelRatio) : Infinity,
+  )
   r.setPixelRatio(d)
   r.setSize(w, h, false)
   comp.setPixelRatio(high ? d : 1)
@@ -175,12 +179,13 @@ function resize() {
 function settings() {
   const next = quality.selectedIndex
   layout()
-  const rebuild = tier !== next || high !== prefs.bloom || r.shadowMap.enabled !== prefs.shadows
+  const shadows = next >= 2 && prefs.shadows
+  const rebuild = tier !== next || high !== prefs.bloom || r.shadowMap.enabled !== shadows
   if (rebuild) {
     tier = next
     textile(presets[tier].texture)
     high = prefs.bloom
-    r.shadowMap.enabled = prefs.shadows
+    r.shadowMap.enabled = shadows
     scene.fog = tier ? new T.FogExp2(0x101e34, 0.031) : new T.Fog(0x101e34, 10, 64)
     bloom.enabled = high
     bloom.strength = tier === 3 ? 0.33 : 0.17
@@ -388,21 +393,35 @@ function requestDraw() {
   requestAnimationFrame(frame)
 }
 
+let failedFrame = false
 function frame(now) {
   queued = false
   if (gl.isContextLost()) return
+  try {
+    advanceFrame(now)
+    failedFrame = false
+  } catch (error) {
+    if (!failedFrame) console.error('Frame failed', error)
+    failedFrame = true
+    previous = now
+    r.setRenderTarget(null)
+  } finally {
+    requestDraw()
+  }
+}
+
+function advanceFrame(now) {
   if (filmFrame(now)) {
     // Redraw the courtyard immediately on return, even with the software renderer.
     previous = session.started ? now : 0
-    return requestDraw()
+    return
   }
-  if (!session.started && now - previous < (softwareGL ? 4500 : 49)) return requestDraw()
+  if (!session.started && now - previous < (softwareGL ? 4500 : 49)) return
   if (!$('campaign').hidden && !game.task && !room.live) {
     previous = now
-    return requestDraw()
+    return
   }
   renderFrame(now)
-  requestDraw()
 }
 
 function renderFrame(now) {
@@ -449,6 +468,10 @@ function renderFrame(now) {
     cam.position.set(34 + Math.cos(t * 0.09) * 5, 9 + Math.sin(t * 0.12), -6 + 8 * Math.sin(t * 0.09))
     cam.lookAt(11, 5, -18)
   }
+  // Separate scenes share the first-person camera. Hide inactive roots before
+  // any offscreen pass (including the phone peephole).
+  if (interior.flatWorld) yard.visible = false
+  for (const home of homes.values()) home.scene.visible = home === interior.flatWorld
   drawActors(dt)
   updatePhone(dt, clock)
 
@@ -515,19 +538,20 @@ function renderFrame(now) {
   moon.intensity = open ? 0.98 : 0.64 * clamp((playerState.x - 6.1) / 3, 0, 1)
   ambient.intensity = open ? 0.445 : 0.19
   ambient.color.set(open ? 0x92b0ee : 0xd9e1fa)
-  moon.castShadow = prefs.shadows && moon.visible
+  moon.castShadow = r.shadowMap.enabled && moon.visible
   if (moon.castShadow) {
     // Anchor the moon to a world grid. Reuse the static neighbourhood shadow
     // while the player moves inside a cell, including during camera turns.
     const a = Math.round(playerState.x / 12) * 12,
       b = Math.round(playerState.z / 12) * 12,
       c = Math.floor(playerState.y / 9) * 9
-    const key = [a, b, c, open].join()
-    if (key !== drawing.lastShadow) {
+    const centre = moon.target.position
+    if (centre.x !== a || centre.z !== b || centre.y !== c || drawing.lastShadow !== open) {
       moon.position.set(a + 36, c + 56, b + 16)
       moon.target.position.set(a, c, b)
       moon.shadow.needsUpdate = true
-      drawing.lastShadow = key
+      r.shadowMap.needsUpdate = true
+      drawing.lastShadow = open
     }
   } else drawing.lastShadow = ''
   let pole = poles.reduce((a, b) =>
@@ -584,8 +608,8 @@ function renderFrame(now) {
       const [a, b] = g.userData.center
       const distance = (a - playerState.x) ** 2 + (b - playerState.z) ** 2
       g.visible = distance < radius * radius
-      if (!tier && g.visible)
-        for (const d of g.userData.details) d.mesh.visible = distance < d.limit * d.limit
+      if (g.visible)
+        for (const d of g.userData.details) d.mesh.visible = distance < (tier ? 90 * 90 : d.limit * d.limit)
     }
   }
 
@@ -633,10 +657,13 @@ function renderFrame(now) {
     oldBulb.color.set(0x181818)
   }
   weather()
-  if (tier >= 2 && playerState.entrance === 2) {
+  if (tier >= 2 && playerState.entrance === 2 && !playerState.out) {
     mirrorPlayer(true)
-    reflectCabin()
-    mirrorPlayer(false)
+    try {
+      reflectCabin()
+    } finally {
+      mirrorPlayer(false)
+    }
   }
   drawRadar()
   if (high) comp.render()
@@ -678,7 +705,7 @@ function initGraphics() {
 
 function createScene() {
   scene = new T.Scene()
-  cam = new T.PerspectiveCamera(72, 1, 0.026, 160)
+  cam = new T.PerspectiveCamera(72, 1, 0.026, 180)
   r = new T.WebGLRenderer({ canvas: $('view'), context: gl, antialias: true })
   controls = new PointerLockControls(cam, r.domElement)
 
@@ -687,6 +714,7 @@ function createScene() {
   scene.add(cam)
 
   r.shadowMap.enabled = true
+  r.shadowMap.autoUpdate = false
 
   r.shadowMap.type = T.PCFSoftShadowMap
 
@@ -765,9 +793,9 @@ function initLights() {
 
   moon.position.set(9, 14, 4)
 
-  moon.shadow.mapSize.set(2048, 2048)
+  moon.shadow.mapSize.set(1024, 1024)
 
-  Object.assign(moon.shadow.camera, { left: -33, right: 33, bottom: -33, top: 33, near: 0.5, far: 136 })
+  Object.assign(moon.shadow.camera, { left: -35, right: 35, bottom: -35, top: 35, near: 0.5, far: 136 })
 
   moon.shadow.camera.updateProjectionMatrix()
 
@@ -937,6 +965,40 @@ async function progress(message) {
   await new Promise((resolve) => setTimeout(resolve, 16))
 }
 
+// Three attaches disposal callbacks to uploaded resources. Retire those
+// bindings while the old context is still lost, before a resize or preset
+// change can delete stale handles in the restored context. Keep the CPU data.
+function releaseContextResources() {
+  const resources = new Set()
+  function collect(o) {
+    if (o.geometry) resources.add(o.geometry)
+    if (o.isInstancedMesh) resources.add(o)
+    if (o.shadow?.map) resources.add(o.shadow.map)
+    if (!o.material) return
+    const materials = Array.isArray(o.material) ? o.material : [o.material]
+    for (const material of materials) {
+      if (resources.has(material)) continue
+      resources.add(material)
+      for (const value of Object.values(material)) {
+        if (value?.isTexture) resources.add(value.renderTarget || value)
+      }
+    }
+  }
+  scene?.traverse(collect)
+  activeStage()?.traverse(collect)
+  for (const home of homes.values()) {
+    home.scene.traverse(collect)
+    if (home.glass) resources.add(home.glass.rt)
+    for (const mirror of home.reflections) resources.add(mirror.rt)
+  }
+  for (const resource of resources) resource.dispose()
+  releaseWorldTargets()
+  releaseTextile()
+  comp?.renderTarget1.dispose()
+  comp?.renderTarget2.dispose()
+  bloom?.dispose()
+}
+
 async function startGame() {
   const notice = document.getElementById('bootNotice')
   const view = document.getElementById('view')
@@ -944,9 +1006,18 @@ async function startGame() {
     event.preventDefault()
     notice.hidden = false
     notice.textContent = 'Соединение с видеокартой потеряно. Ожидание восстановления…'
+    releaseContextResources()
   })
   view.addEventListener('webglcontextrestored', () => {
+    if (!r) return
     notice.hidden = true
+    previous = performance.now()
+    drawing.lastShadow = ''
+    r.shadowMap.autoUpdate = false
+    for (const home of homes.values()) {
+      home.lastMirror = -Infinity
+      if (home.glass) home.glass.last = -1
+    }
     requestDraw()
   })
   try {

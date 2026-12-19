@@ -86,40 +86,12 @@ export function streetView(scene, apartment) {
   zigzag.rotation.x = -Math.PI / 2
   zigzag.position.set(0, roadY, -21.5)
   view.add(zigzag)
-  const board = document.createElement('canvas')
-  board.width = 768
-  board.height = 80
-  const c = board.getContext('2d')
-  c.fillStyle = '#153865'
-  c.fillRect(0, 0, 768, 80)
-  c.fillStyle = '#fffded'
-  c.font = 'bold 54px Tsap-Tsarap, sans-serif'
-  c.textAlign = 'center'
-  c.fillText('А   ЗВЁЗДНАЯ     16   63   186', 384, 59, 733)
-  const signMap = new T.CanvasTexture(board)
-  signMap.colorSpace = T.SRGBColorSpace
-  const sign = new T.Mesh(
-    new T.PlaneGeometry(7.21, 0.69),
-    new T.MeshBasicMaterial({ map: signMap, fog: false, toneMapped: false }),
-  )
+  const sign = (stopSign ??= makeSign()).clone()
   sign.position.set(0, roadY + 2.42, -15.58)
   view.add(sign)
-  const vehicles = []
-  for (const [lane, count, speed] of [
-    [-23.2, 3, -7],
-    [-25.8, 4, -10],
-    [-28.4, 5, 9],
-  ]) {
-    for (let i = 0; i < count; i++) {
-      const route = lane === -23.2 ? [16, 63, 186][i] : 0
-      const car = vehicle(route, i)
-      car.scale.setScalar(scale)
-      car.rotation.y = speed > 0 ? 0 : Math.PI
-      car.position.set(0, roadY, lane)
-      view.add(car)
-      vehicles.push({ car, route, speed, start: (92 * i) / count + 46 + (lane === -23.2 ? 0 : 7) })
-    }
-  }
+  const road = (roadTemplate ??= makeRoad(scale)).clone()
+  road.position.y = roadY
+  view.add(road)
   return {
     quality(level) {
       maps.forEach((map) => map.quality(level))
@@ -130,22 +102,94 @@ export function streetView(scene, apartment) {
       // A distant panorama tracks the eye, retaining a little parallax.
       view.position.set(8.88 + (camera.position.x - 8.88) * 0.82, 1.58, camera.position.z * 0.9)
       // Skip all moving meshes behind the player and behind the wet-room walls.
-      const showRoad = camera.rotation.x < 0.61 && !(camera.position.x < 3.25 && camera.position.z > 6.3)
-      for (const { car, route, speed, start } of vehicles) {
-        const x = ((((start + speed * time) % 92) + 92) % 92) - 46
-        car.visible = showRoad && Math.abs(x) < 36 && (!!route || level > 0 || Math.abs(x) < 21)
-        car.position.x = x
-      }
+      road.visible = camera.rotation.x < 0.61 && !(camera.position.x < 3.25 && camera.position.z > 6.3)
+      streetTime.value = time
+      rangeLimit.value = level > 0 ? 36 : 21
     },
   }
 }
 
-// Bake body, dark window band, inset headlights, wheels, and roof vents into
-// a single vertex-colour draw per moving vehicle. Only route placards use maps.
-const models = new Map()
+let stopSign, roadTemplate
+function makeSign() {
+  const board = document.createElement('canvas')
+  board.width = 256
+  board.height = 27
+  const c = board.getContext('2d')
+  c.scale(1 / 3, 27 / 80)
+  c.fillStyle = '#153865'
+  c.fillRect(0, 0, 768, 80)
+  c.fillStyle = '#fffded'
+  c.font = 'bold 54px Tsap-Tsarap, sans-serif'
+  c.textAlign = 'center'
+  c.fillText('А   ЗВЁЗДНАЯ     16   63   186', 384, 59, 733)
+  const signMap = new T.CanvasTexture(board)
+  signMap.colorSpace = T.SRGBColorSpace
+  return new T.Mesh(
+    new T.PlaneGeometry(7.21, 0.69),
+    new T.MeshBasicMaterial({ map: signMap, fog: false, toneMapped: false }),
+  )
+}
+
+// The window panorama is independent of the exterior traffic simulation.
+// Animate its silhouettes in one vertex-colour batch plus the route signs.
+const streetTime = { value: 0 },
+  rangeLimit = { value: 36 }
+const vehiclePaint = new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false })
+function makeRoad(scale) {
+  const bins = new Map()
+  for (const [lane, count, speed] of [
+    [-23.2, 3, -7],
+    [-25.8, 4, -10],
+    [-28.4, 5, 9],
+  ]) {
+    for (let i = 0; i < count; i++) {
+      const route = lane === -23.2 ? [16, 63, 186][i] : 0
+      const car = vehicle(route, i)
+      car.scale.setScalar(scale)
+      car.rotation.y = speed > 0 ? 0 : Math.PI
+      car.position.set(0, 0, lane)
+      car.updateMatrixWorld()
+      const start = (92 * i) / count + 46 + (route ? 0 : 7)
+      car.traverse((part) => {
+        if (!part.isMesh) return
+        const geometry = part.geometry.clone().applyMatrix4(part.matrixWorld)
+        const motion = new Float32Array(geometry.attributes.position.count * 2)
+        for (let j = 0; j < motion.length; j += 2) {
+          motion[j] = start
+          motion[j + 1] = speed
+        }
+        geometry.setAttribute('motion', new T.Float32BufferAttribute(motion, 2))
+        if (!bins.has(part.material)) bins.set(part.material, [])
+        bins.get(part.material).push(geometry)
+      })
+    }
+  }
+  const group = new T.Group()
+  for (const [material, parts] of bins) {
+    const geometry = T.mergeGeometries(parts)
+    geometry.computeBoundingSphere()
+    geometry.boundingSphere.radius += 36
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.streetTime = streetTime
+      shader.uniforms.rangeLimit = rangeLimit
+      shader.vertexShader =
+        'uniform float streetTime, rangeLimit; attribute vec2 motion;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `
+          #include <begin_vertex>
+          float x = mod(motion.x + motion.y * streetTime, 92.) - 46.;
+          float limit = motion.y == -7. ? 36. : rangeLimit;
+          transformed.x += abs(x) < limit ? x : 1000.;
+        `,
+        )
+    }
+    group.add(new T.Mesh(geometry, material))
+  }
+  return group
+}
+
 function vehicle(route, index) {
-  const key = route || -1 - (index % 4)
-  if (models.has(key)) return models.get(key).clone()
   const paint = route ? 0x199d9f : [0x973b3c, 0xa7aeb7, 0x405068, 0xc3a77c][index % 4]
   const parts = []
   function piece(g, x, y, z, color) {
@@ -193,10 +237,7 @@ function vehicle(route, index) {
     slab(L / 2, 0.683, sign * W * 0.33, 0.079, 0.208, 0.337, 0xfff8d7)
     slab(-L / 2, 0.74, sign * W * 0.33, 0.076, 0.181, 0.319, 0xff301e)
   }
-  const mesh = new T.Mesh(
-    T.mergeGeometries(parts),
-    new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false }),
-  )
+  const mesh = new T.Mesh(T.mergeGeometries(parts), vehiclePaint)
   if (route) {
     const c = document.createElement('canvas')
     c.width = 128
@@ -218,6 +259,5 @@ function vehicle(route, index) {
     sign.rotation.y = Math.PI
     mesh.add(sign)
   }
-  models.set(key, mesh)
   return mesh
 }

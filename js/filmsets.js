@@ -77,13 +77,14 @@ export function makeShot(name) {
   const oval = (...a) => shape(ovalGeo, ...a)
   const hoop = (c, x, y, z, size, parent) => shape(hoopGeo, c, x, y, z, size, size, size, parent, true)
   function sign(text, x, y, z, width, height, bg = '#213857', parent) {
-    const map = canvas(512, 144, (c, w, h) => {
+    const widthPx = tier < 2 ? 256 : 512
+    const map = canvas(widthPx, (widthPx * 9) / 32, (c, w, h) => {
       c.fillStyle = bg
       c.fillRect(0, 0, w, h)
       c.fillStyle = '#fff5df'
       c.textAlign = 'center'
       c.textBaseline = 'middle'
-      c.font = 'bold 98px Arial'
+      c.font = 'bold ' + h * 0.68 + 'px Arial'
       c.fillText(text, w / 2, h / 2, w * 0.94)
     })
     const mat = new T.MeshBasicMaterial({ map })
@@ -169,7 +170,7 @@ export function makeShot(name) {
   function flat() {
     const home = ensureFlat(152)
     backdrop = home.scene
-    overrides.push([cam, false])
+    overrides.push([backdrop, true], [cam, false])
     for (const o of home.scene.children) if (o.pose) overrides.push([o, false])
     for (const zone of Object.values(home.zones))
       overrides.push([
@@ -1174,6 +1175,7 @@ export function makeShot(name) {
   const focus = vec()
   const saved = new Array(overrides.length)
   return {
+    stage,
     sounds,
     draw(t, u, dt, flash) {
       for (const fn of updates) fn(t, u, dt, flash)
@@ -1207,7 +1209,10 @@ export function makeShot(name) {
     },
     dispose() {
       cleanup.forEach((fn) => fn())
+      props.clear()
       stage.clear()
+      updates.length = cleanup.length = overrides.length = windows.length = 0
+      path = aim = backdrop = null
     },
   }
 }

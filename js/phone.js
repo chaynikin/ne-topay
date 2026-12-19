@@ -66,6 +66,11 @@ let api,
   app = -1,
   chat = -1,
   checkout = false
+let nextStatus = 0,
+  lastCount = 0,
+  nextFeed = 0,
+  lastStatus = '',
+  statusContext
 let stamp = '',
   notice = '',
   now = 0,
@@ -163,7 +168,7 @@ function badge(n, x, y) {
   box(x - 14, y - 14, 28, 28, 14, '#ff4964')
   text(n, x, y + 1, 16, white, 700, 'center')
 }
-function desktop(time, day) {
+function desktop(day) {
   box(0, 0, 390, 800, 0, gradient('#080f24', '#224980'))
   for (let i = 0; i < 4; i++) {
     c.beginPath()
@@ -172,20 +177,9 @@ function desktop(time, day) {
     c.fill()
   }
   text('ДЕНЬ ' + day + '   /   ЗВЁЗДНАЯ', 195, 98, 16, '#c7ddff', 700, 'center')
-  text(time, 195, 166, 88, white, 600, 'center')
   box(21, 239, 348, 112, 26, '#eff7ff21')
   text('КВАРТИРА 152', 42, 268, 14, '#ccdafa', 700)
   text(interior.balance + ' ₽', 348, 269, 20, white, 700, 'right')
-  text(
-    api.order ? deliveryStatus() : 'Фонарик  ·  ' + Math.ceil(player.charge) + '%',
-    42,
-    313,
-    22,
-    white,
-    700,
-    'left',
-    305,
-  )
   if (api.order)
     hit(21, 239, 348, 112, () => {
       app = api.order.shop
@@ -210,7 +204,7 @@ function desktop(time, day) {
       app = i
     })
   })
-  if (player.peephole) cameraWidget(c)
+  if (player.peephole) text('● Глазок', 315, 531, 14, '#ffb277', 700, 'center')
   // Keep the notebook below the apps so it also fits with the peephole feed.
   box(68, 646, 254, 39, 17, '#775639')
   c.save()
@@ -273,7 +267,6 @@ function store() {
   text(interior.balance + ' ₽', 369, 139, 20, accent, 700, 'right')
   if (delivery && checkout) {
     text(shops[delivery.shop].name, 22, 204, 21, muted, 700)
-    text(deliveryStatus(), 22, 248, 26, ink, 700)
     text(
       delivery.shop === WB
         ? 'Самовывоз · Wildberries на карте'
@@ -375,7 +368,7 @@ function store() {
   }
   if (notice) text(notice, 195, 657, 16, '#b32336', 700, 'center')
   const label = delivery
-    ? deliveryStatus()
+    ? ''
     : checkout
       ? 'Оплатить  ·  ' + total + ' ₽'
       : 'Корзина  ·  ' + food.length + ' шт.   /   ' + total + ' ₽'
@@ -495,15 +488,46 @@ function messenger() {
     }),
   )
 }
-function paint(minute) {
+function paintStatus(minute) {
+  const battery = Math.max(0, Math.ceil(game.phone))
+  const line =
+    app === 2
+      ? ''
+      : api.order
+        ? deliveryStatus()
+        : app < 0
+          ? 'Фонарик  ·  ' + Math.ceil(player.charge) + '%'
+          : ''
+  const key = minute + '/' + battery + '/' + line
+  if (key === lastStatus) return
+  const base = c
+  try {
+    c = statusContext
+    c.clearRect(0, 0, 390, 800)
+    const time = [Math.floor(minute / 60) % 24, minute % 60].map((n) => String(n).padStart(2, '0')).join(':')
+    text(time, 33, 24, 16, white, 700)
+    text('5G   ' + battery + '%', 288, 26, 15, white, 700)
+    if (app < 0) {
+      text(time, 195, 166, 88, white, 600, 'center')
+      text(line, 42, 313, 22, white, 700, 'left', 305)
+    } else if (line) {
+      if (checkout) text(line, 22, 248, 26, ink, 700)
+      text(line, 195, 709, 18, white, 700, 'center', 340)
+    }
+    model.status.needsUpdate = true
+    lastStatus = key
+  } finally {
+    c = base
+  }
+}
+function paint() {
   hits.length = 0
-  const time = [Math.floor(minute / 60) % 24, minute % 60].map((n) => String(n).padStart(2, '0')).join(':')
   c.clearRect(0, 0, 390, 800)
   c.save()
   c.beginPath()
   c.roundRect(0, 0, 390, 800, 48)
   c.clip()
-  if (app < 0) desktop(time, game.day)
+  if (app < 0) desktop(game.day)
   else {
     const { name, color, accent } = shops[app]
     box(0, 0, 390, 800, 0, app === 2 ? '#101b2c' : '#f1f4f8')
@@ -516,7 +540,6 @@ function paint(minute) {
     if (app === 2) messenger()
     else store()
   }
-  text(time, 33, 24, 16, white, 700)
   const sheen = c.createLinearGradient(0, 0, 390, 630)
   sheen.addColorStop(0, '#ffffff28')
   sheen.addColorStop(0.42, '#ffffff05')
@@ -524,7 +547,6 @@ function paint(minute) {
   sheen.addColorStop(1, '#b1ceff0a')
   box(0, 0, 390, 800, 0, sheen)
   for (let j = 0; j < 4; j++) box(260 + j * 5, 31 - j * 3, 3, 4 + j * 3, 1, white)
-  text('5G   ' + Math.max(0, Math.ceil(game.phone)) + '%', 288, 26, 15, white, 700)
   box(127, 778, 136, 6, 3, app < 0 || app === 2 ? white : ink)
   hit(0, 751, 390, 49, app < 0 ? api.close : home)
   c.restore()
@@ -557,6 +579,9 @@ export function updatePhone(dt, clock) {
     c = canvas.getContext('2d')
     c.scale(2, 2)
     model = handset(canvas, cam)
+    const layer = model.status.image
+    statusContext = layer.getContext('2d')
+    statusContext.scale(layer.width / 390, layer.height / 800)
   }
   if (!progress) {
     home()
@@ -577,22 +602,35 @@ export function updatePhone(dt, clock) {
     const msg = api.messages[seen++]
     if (msg[0] !== 'Вы') unread[thread(msg)]++
   }
-  const currentMinute = minute()
+  const video = model.video
+  const live = player.peephole && app < 0 && model.rig.visible
+  if (live && (!video.visible || now >= nextFeed)) {
+    // Avoid sampling the active render target when the handset is in the stairwell.
+    video.visible = false
+    video.material.map = cameraWidget()
+    nextFeed = now + 0.25
+  }
+  video.visible = !!live
+  if (stamp && lastCount === api.messages.length && now < nextStatus) return
+  lastCount = api.messages.length
+  nextStatus = now + 0.5
   const key = [
-    currentMinute,
-    player.peephole && app < 0 ? Math.floor(now * 4) : 0,
-    Math.ceil(game.phone),
+    lastCount,
+    game.day,
     game.sale,
-    api.messages.length,
-    Math.ceil(api.order?.time ?? -1),
     interior.balance,
-    Math.ceil(player.charge),
     !!interior.distraction,
+    player.peephole,
+    api.order?.shop,
+    api.order?.quiet,
+    api.order?.rope,
   ].join('/')
   if (key !== stamp) {
-    paint(currentMinute)
+    paint()
     stamp = key
+    lastStatus = ''
   }
+  paintStatus(minute())
 }
 
 // The device is already in the scene during the elevator mirror pass.

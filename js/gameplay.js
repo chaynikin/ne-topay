@@ -1463,15 +1463,15 @@ function commands(tab = 0) {
   )
 }
 export function bindCampaign() {
-  const chooseMode = () => $('mode').showModal()
+  const chooseMode = () => $('playMode').showModal()
   // Handle skip before the handbook's capture listener consumes modal keys.
   bindCinema(chooseMode)
   bindBook()
   bindRoom(launch, finish)
   $('start').onclick = chooseMode
-  $('closeMode').onclick = () => $('mode').close()
+  $('closeMode').onclick = () => $('playMode').close()
   $('solo').onclick = () => {
-    $('mode').close()
+    $('playMode').close()
     setup()
   }
   $('campaign').onclick = (ev) => {

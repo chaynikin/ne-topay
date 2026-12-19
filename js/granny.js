@@ -151,6 +151,7 @@ export function buildGranny({ paint, surfaceGrid, movable }) {
     at(s * 0.112, 0, 0, 0, () => {
       const leg = drawing.root
       const shade = spot(0, 0.029, 0.045, 0.295, 0.46, 0, 0.8)
+      shade.material = shade.material.clone()
       base.add(shade)
       legs.push({ leg, shade })
       const calf = loft(

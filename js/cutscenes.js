@@ -1,12 +1,13 @@
 import { $, buses, prefs, frameInterval } from './config.js'
 import { game } from './campaign.js'
-import { interior, session } from './state.js'
-import { audio, controls, initSound, r, wind, hum, mobile } from './main.js'
+import { interior, session, playerState } from './state.js'
+import { cam, audio, controls, initSound, r, wind, hum, mobile } from './main.js'
 import { clear } from './player.js'
 import { makeShot } from './filmsets.js'
 import { films, endings, storyEvents } from './storyboard.js'
 
 let active, nextEvent, bannerTimer
+export const activeStage = () => active?.shot?.stage
 function banner(text) {
   const el = $('filmBanner')
   clearTimeout(bannerTimer)
@@ -63,11 +64,16 @@ function start(id, film, done) {
     done,
     time: 0,
     last: null,
+    // Cinematic cameras are separate. Preserve a safe pose for interrupted
+    // transitions without rewinding authoritative co-op position updates.
+    position: [playerState.x, playerState.y, playerState.z],
+    rotation: cam.quaternion.clone(),
     paused: session.paused,
     controls: controls.enabled,
     relock: session.started && !mobile && !session.freeCursor,
     sources: [],
     focus: document.activeElement,
+    abort: new AbortController(),
   }
   session.paused = true
   controls.enabled = false
@@ -89,7 +95,7 @@ function start(id, film, done) {
       id === 8
         ? new URL('../assets/film-raid.mp3', import.meta.url)
         : new URL('../assets/film-bust.mp3', import.meta.url)
-    fetch(clip)
+    fetch(clip, { signal: f.abort.signal })
       .then((res) => res.arrayBuffer())
       .then((bytes) => audio.decodeAudioData(bytes))
       .then((buffer) => {
@@ -113,12 +119,37 @@ function stop() {
   if (!active) return
   const f = active
   active = null
-  f.shot?.dispose()
-  for (const node of f.sources) node.stop()
-  $('cinema').close()
-  clear()
-  session.paused = f.paused
-  controls.enabled = f.controls
+  try {
+    f.abort.abort()
+    f.shot?.dispose()
+    for (const node of f.sources) {
+      node.stop()
+      node.disconnect()
+    }
+  } catch (error) {
+    console.warn('Cutscene cleanup failed', error)
+  } finally {
+    f.sources.length = 0
+    f.shot = f.voice = null
+    const caption = $('filmCaption')
+    for (const animation of caption.getAnimations?.() || []) animation.cancel()
+    caption.replaceChildren()
+    $('filmTitle').textContent = ''
+    $('filmEnd').hidden = true
+    $('cinema').close()
+    clear()
+    if (session.started) {
+      for (const [i, axis] of ['x', 'y', 'z'].entries())
+        if (!Number.isFinite(playerState[axis])) playerState[axis] = f.position[i]
+      cam.quaternion.copy(f.rotation)
+      if (!interior.resting) cam.position.set(playerState.x, playerState.y + playerState.eye, playerState.z)
+      playerState.prevPitch = cam.rotation.x
+      playerState.prevYaw = cam.rotation.y
+      cam.updateMatrixWorld(true)
+    }
+    session.paused = f.paused
+    controls.enabled = f.controls
+  }
   if (f.done) return f.done()
   f.focus?.focus({ preventScroll: true })
   if (f.relock && !session.paused) r.domElement.requestPointerLock?.()?.catch(() => {})

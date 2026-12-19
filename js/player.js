@@ -203,7 +203,7 @@ function flash() {
   if (playerState.equipped !== 'flashlight') return say('Выберите фонарик · 1')
   if (!playerState.charge) return say('Нужны батарейки')
   playerState.torch = !playerState.torch
-  beam.castShadow = playerState.torch && prefs.shadows
+  beam.castShadow = false
   $('light').classList.toggle('active', playerState.torch)
   sound(780, 0.06, 0.12, 'square', 220)
 }
@@ -456,10 +456,13 @@ function number(n, i = playerState.entrance) {
   return [a + 1, a < 47 ? a + 64 : a + 127, n, a + 190][i]
 }
 
+const aimDelta = new V(),
+  aimDirection = new V()
+
 // Keep the narrow hardware target independent of the broad doorway prompt.
 export function aimingAtCylinder(rotor) {
-  const offset = rotor.getWorldPosition(new V()).sub(cam.position)
-  const along = offset.dot(cam.getWorldDirection(new V()))
+  const offset = rotor.getWorldPosition(aimDelta).sub(cam.position)
+  const along = offset.dot(cam.getWorldDirection(aimDirection))
   return along > 0 && offset.lengthSq() - along * along < 0.078 ** 2
 }
 
@@ -469,9 +472,9 @@ function interact() {
     title = ''
   session.action = null
   function test(X, Y, Z, str, fn, entryTarget = false) {
-    let v = new V(X, Y, Z).sub(cam.position),
+    let v = aimDelta.set(X, Y, Z).sub(cam.position),
       d = v.length(),
-      dot = v.normalize().dot(cam.getWorldDirection(new V()))
+      dot = v.normalize().dot(cam.getWorldDirection(aimDirection))
     if (entryTarget) {
       // Aim wins over proximity when both doors are within reach.
       if (d > 2.08 || dot < 0.29 || d * 0.32 + 1 - dot >= best) return
@@ -496,11 +499,11 @@ function interact() {
       if (c.mode === 'idle') {
         if (playerState.x < 6.94) title = 'Пройдите в кабину'
         else {
-          const dir = cam.getWorldDirection(new V())
+          const dir = cam.getWorldDirection(aimDirection)
           let chosen = 0
           if (dir.z > 0.001) {
             for (const [i, button] of panelButtons.entries()) {
-              const delta = button.getWorldPosition(new V()).sub(cam.position)
+              const delta = button.getWorldPosition(aimDelta).sub(cam.position)
               const t = delta.z / dir.z
               if (t > 0 && Math.hypot(delta.x - dir.x * t, delta.y - dir.y * t) < 0.04) {
                 chosen = i + 1
@@ -775,7 +778,7 @@ function updatePlayer(dt) {
   if (interior.flatWorld?.studio && touchReach) {
     // Aim the hand along the sight ray and stop the torch just short of the surface.
     const length = clamp((interior.flatWorld.studio.reachDistance || 0.75) / clearance - 0.203, 0.219, 0.565)
-    right.position.lerp(new V(0.014, -0.026, -length), touchReach)
+    right.position.lerp(aimDelta.set(0.014, -0.026, -length), touchReach)
     right.rotation.x -= 0.117 * touchReach
     right.rotation.y -= 0.092 * touchReach
     right.rotation.z += 0.194 * touchReach
@@ -895,6 +898,29 @@ export function phoneGrip(mount, halfWidth, halfHeight, depth) {
   base.rotation.set(-0.91, -0.83, -0.21)
   middle.rotation.set(-0.35, 0.27, 0)
   tip.rotation.set(-0.32, 0.38, 0)
+}
+
+// Merge only rigid siblings. Each finger bone and the torch still move
+// independently, and the mirrored hand reuses the already merged buffers.
+function batchHand(group) {
+  const finishes = new Map()
+  for (const part of group.children) {
+    if (part.isGroup) batchHand(part)
+    if (!part.isMesh || !part.geometry.index || part.children.length) continue
+    if (!finishes.has(part.material)) finishes.set(part.material, [])
+    finishes.get(part.material).push(part)
+  }
+  for (const [material, parts] of finishes) {
+    if (parts.length < 2) continue
+    const buffers = parts.map((part) => {
+      part.updateMatrix()
+      return part.geometry.clone().applyMatrix4(part.matrix)
+    })
+    const mesh = new T.Mesh(T.mergeGeometries(buffers), material)
+    mesh.receiveShadow = true
+    for (const part of parts) group.remove(part)
+    group.add(mesh)
+  }
 }
 
 function createHands() {
@@ -1054,6 +1080,7 @@ function createHands() {
     }
   }
 
+  for (const hand of hands) batchHand(hand)
   freeRight = mirroredHand(arms)
   drawing.root = scene
 

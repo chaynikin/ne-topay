@@ -176,20 +176,21 @@ function textured(m) {
 }
 
 function fitTexture(tex, level) {
-  const pair = reliefSources.get(tex)
+  let pair = reliefSources.get(tex)
+  if (!pair && tex.isCanvasTexture && Math.max(tex.image.width, tex.image.height) > 256) {
+    pair = { full: tex.image, views: [tex] }
+    reliefSources.set(tex, pair)
+  }
   tex.anisotropy = [1, 2, 4, 4][level]
   if (!pair) return
-  if (level < 2 && !pair.half) {
-    pair.half = document.createElement('canvas')
-    pair.half.width = pair.half.height = 512
-    pair.half.getContext('2d').drawImage(pair.full, 0, 0, 512, 512)
-  }
-  if (!level && !pair.small) {
+  if (level < 2 && !pair.small) {
     pair.small = document.createElement('canvas')
-    pair.small.width = pair.small.height = 256
-    pair.small.getContext('2d').drawImage(pair.half, 0, 0, 256, 256)
+    const scale = 256 / Math.max(pair.full.width, pair.full.height)
+    pair.small.width = Math.max(1, Math.round(pair.full.width * scale))
+    pair.small.height = Math.max(1, Math.round(pair.full.height * scale))
+    pair.small.getContext('2d').drawImage(pair.full, 0, 0, pair.small.width, pair.small.height)
   }
-  const next = level === 0 ? pair.small : level === 1 ? pair.half : pair.full
+  const next = level < 2 ? pair.small : pair.full
   if (tex.image !== next) {
     for (const view of pair.views) {
       view.dispose()
@@ -202,7 +203,7 @@ function fitTexture(tex, level) {
 function finishes(old) {
   let s = old ? 145 : 152
   const rnd = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296
-  function paint(bg, draw, grain = 12, n = 1024) {
+  function paint(bg, draw, grain = 12, n = 512) {
     const t = canvas(n, n, (c) => {
       c.scale(n / 512, n / 512)
       c.fillStyle = bg
@@ -218,7 +219,7 @@ function finishes(old) {
     })
     t.wrapS = t.wrapT = T.RepeatWrapping
     const m = new T.MeshStandardMaterial({ map: t, roughness: 0.83 })
-    if (n === 1024) textured(m)
+    if (n === 512) textured(m)
     return m
   }
   function pattern(m, scale) {
@@ -480,7 +481,8 @@ function finishes(old) {
 // remains untouched. Moving leaves, pickups and lights stay separate.
 function bakeRoom(g) {
   g.updateWorldMatrix(true, true)
-  const inverse = g.matrixWorld.clone().invert()
+  const inverse = g.matrixWorld.clone().invert(),
+    transform = new T.Matrix4()
   const bins = new Map(),
     plain = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 })
   const remove = []
@@ -504,7 +506,7 @@ function bakeRoom(g) {
       for (let i = 0; i < colors.length; i += 3) m.color.toArray(colors, i)
       a.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
     }
-    a.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse, o.matrixWorld))
+    a.applyMatrix4(transform.multiplyMatrices(inverse, o.matrixWorld))
     bins.get(mat).push(a)
     remove.push(o)
   })
@@ -1336,7 +1338,7 @@ function makeFlat(num) {
     const leftLeaf = makeLeaf('leftLeaf', -1)
     const rightLeaf = makeLeaf('rightLeaf', 1)
     const panels = [leftLeaf, rightLeaf]
-    home.glass = { rt, panels, last: -1, frosted }
+    home.glass = { rt, panels, last: -1, frosted, eye: new V(), dir: new V() }
     home.leaves.push(...panels)
   }
   opening('Балкон', balconyX, 0, 1.49, false, PI / 2, old, true)
@@ -1491,15 +1493,7 @@ function makeFlat(num) {
       }
       halo(0, 1.48, 0, 1.94, 0xffa848)
     })
-    const warm = point(X, Y + 1.317 * scale, Z, 0xffae55, scale * 4.25, 4.7)
-    // Cache the lamp shadows. The shade and desk stay in fixed positions.
-    warm.userData.lamp = true
-    warm.shadow.autoUpdate = false
-    warm.shadow.bias = -0.001
-    warm.shadow.normalBias = 0.018
-    warm.shadow.camera.near = 0.09
-    warm.shadow.camera.far = 4.7
-    warm.shadow.camera.updateProjectionMatrix()
+    point(X, Y + 1.317 * scale, Z, 0xffae55, scale * 4.25, 4.7)
     spot(X, 0.022, Z, 2.6, 2.6, 0xff8725, 0.2)
   }
   function tap(X, Y, Z) {
@@ -3315,6 +3309,13 @@ function makeFlat(num) {
   }
   // Balcony shelves, rope and delivery parcel.
   if (old) {
+    const jarGlass = new T.MeshStandardMaterial({
+      color: 0x9aba8e,
+      transparent: true,
+      opacity: 0.35,
+      roughness: 0.35,
+    })
+    jarGlass.userData.batch = true
     furnish(7.387, -1.19, 0.972, 1.937)
     for (let i = 0; i < 2; i++) {
       const Z = -0.717 - i * 0.952
@@ -3330,21 +3331,7 @@ function makeFlat(num) {
         for (let b of [-1, 1]) {
           const X = 7.387 + a * 0.189,
             V = Z + b * 0.197
-          bar(
-            X,
-            0.503,
-            V,
-            X,
-            0.893,
-            V,
-            0.142,
-            new T.MeshStandardMaterial({
-              color: 0x9aba8e,
-              transparent: true,
-              opacity: 0.35,
-              roughness: 0.35,
-            }),
-          )
+          bar(X, 0.503, V, X, 0.893, V, 0.142, jarGlass)
           bar(X, 0.873, V, X, 0.917, V, 0.143, brass)
           for (let j = 0; j < 5; j++)
             oval(
@@ -3495,6 +3482,14 @@ function makeFlat(num) {
       depthWrite: false,
     })
     crystal.userData.batch = true
+    const pane = new T.MeshStandardMaterial({
+      color: 0xa3c2c0,
+      roughness: 0.35,
+      transparent: true,
+      opacity: 0.155,
+      depthWrite: false,
+    })
+    pane.userData.batch = true
     const lacquer = oak.clone()
     lacquer.color.set(0xcca58c)
     lacquer.roughness = 0.35
@@ -3508,13 +3503,6 @@ function makeFlat(num) {
       for (let j = 0; j < 5; j++) {
         const X = (j - 2) * 1.09
         if (j > 0 && j < 4) {
-          const pane = new T.MeshStandardMaterial({
-            color: 0xa3c2c0,
-            roughness: 0.35,
-            transparent: true,
-            opacity: 0.155,
-            depthWrite: false,
-          })
           box(X, 1.588, 0.359, 1.018, 1.656, 0.012, pane)
           mould(X, 1.588, 0.374, 1.049, 1.694, 0.042, 0.028, lacquer)
           disc(X + 0.423, 1.401, 0.412, 0.035, 0.068, brass)
@@ -4376,13 +4364,13 @@ function makeFlat(num) {
   zone()
 
   // Project soft occlusion once onto a common floor atlas, including returns and room corners.
-  const floorShade = canvas(1536, 1280, (c, W, H) => {
+  const floorShade = canvas(512, 427, (c, W, H) => {
     const scale = W / 18
     c.scale(scale, scale)
     c.translate(0, 2.5)
     function shade(X, Z, w, d, blur, alpha) {
       c.save()
-      c.filter = 'blur(' + blur + 'px)'
+      c.filter = 'blur(' + (blur * W) / 1536 + 'px)'
       c.fillStyle = 'rgba(20,11,6,' + alpha + ')'
       c.fillRect(X - w / 2, Z - d / 2, w, d)
       c.restore()
@@ -4559,16 +4547,11 @@ function makeFlat(num) {
       if (m.bumpMap) fitTexture(m.bumpMap, tier)
     }
     for (const [g, level] of detailGroups) g.visible = tier >= level
-    for (const light of home.lights)
-      if (light.userData.lamp) {
-        light.castShadow = prefs.shadows
-        light.shadow.mapSize.set(256, 256)
-        light.shadow.needsUpdate = prefs.shadows
-      }
+    home.lastMirror = -Infinity
     if (home.glass) home.glass.last = -1
     for (const { face, rt, w, h } of home.reflections) {
-      const res = tier === 3 ? 512 : 320
-      if (tier >= 2) rt.setSize(Math.round((res * w) / h), res)
+      const scale = 256 / Math.max(w, h)
+      if (tier >= 2) rt.setSize(Math.round(scale * w), Math.round(scale * h))
       else rt.dispose()
       face.material.map = tier >= 2 ? rt.texture : null
       face.material.needsUpdate = true
@@ -4646,6 +4629,7 @@ function moveBed(b, dt) {
   if (t === b.goal) sound(79, 0.145, 0.09, 'triangle', 43)
 }
 
+const ringTransform = new T.Matrix4()
 function drawDrape(c) {
   const t = c.t * c.t * (3 - 2 * c.t),
     w = c.gather + (c.width * 0.5 - c.gather) * t
@@ -4669,9 +4653,8 @@ function drawDrape(c) {
     p.needsUpdate = true
     g.computeVertexNormals()
     g.computeBoundingSphere()
-    const transform = new T.Matrix4()
     for (let i = 0; i < rings.count; i++)
-      rings.setMatrixAt(i, transform.makeTranslation(w * (i / (rings.count - 1) - 0.5), 0, 0))
+      rings.setMatrixAt(i, ringTransform.makeTranslation(w * (i / (rings.count - 1) - 0.5), 0, 0))
     rings.position.x = hit.X
     rings.instanceMatrix.needsUpdate = true
     rings.computeBoundingSphere()
@@ -5123,9 +5106,12 @@ function rayBox(origin, dir, X, Y, Z, w, h, d) {
     : Infinity
 }
 
+const rayDir = new V(),
+  localOrigin = new V(),
+  localDir = new V()
 function aimFlat() {
   const p = cam.position,
-    v = cam.getWorldDirection(new V())
+    v = cam.getWorldDirection(rayDir)
   let best = 2.36,
     title = ''
   session.action = null
@@ -5150,10 +5136,10 @@ function aimFlat() {
     }
     const ca = (d.bx - d.ax) / d.width,
       sa = (d.bz - d.az) / d.width
-    const transform = (u, w, h) => new V(ca * u + sa * w, h, -sa * u + ca * w)
+    const transform = (out, u, w, h) => out.set(ca * u + sa * w, h, -sa * u + ca * w)
     let t = rayBox(
-      transform(p.x - d.ax, p.z - d.az, p.y),
-      transform(v.x, v.z, v.y),
+      transform(localOrigin, p.x - d.ax, p.z - d.az, p.y),
+      transform(localDir, v.x, v.z, v.y),
       d.width / 2,
       1.12,
       0,
@@ -5191,8 +5177,8 @@ function aimFlat() {
     if (g.enabled()) choose(rayBox(p, v, g.X, g.Y, g.Z, g.w, g.h, g.d), g.title, g.fn)
   const studio = interior.flatWorld.studio
   if (studio) {
-    const origin = new V(),
-      dir = new V()
+    const origin = localOrigin,
+      dir = localDir
     for (const d of studio.panels) {
       if (Math.abs(p.x - d.a.x) > best + d.w + d.h || Math.abs(p.z - d.a.z) > best + d.w + d.h) continue
       origin.copy(p).applyMatrix4(d.inverse)
@@ -5413,24 +5399,29 @@ function tickHome(dt, elapsed) {
 // Each sliding track has its own plane. Project its actual corners from
 // the reflected eye, so sliding a panel never stretches the image.
 function apartmentReflections(h) {
+  if (clock - h.lastMirror < 1 / 30 - 0.0005) return
+  h.lastMirror = clock
   const view = cam.position,
     eye = reflectionCam
-  const forward = cam.getWorldDirection(new V())
+  const forward = cam.getWorldDirection(rayDir)
   const previous = r.getRenderTarget(),
     auto = r.shadowMap.autoUpdate
-  const hidden = [arms, sparkles, ...h.reflections.map((m) => m.face)]
-  const visible = hidden.map((o) => o.visible)
+  const hidden = (h.mirrorObjects ??= [arms, sparkles, ...h.reflections.map((m) => m.face)])
+  const visible = (h.mirrorVisibility ??= [])
   let started = false
   try {
     for (const { face, rt, w, h: height } of h.reflections) {
-      const centre = face.getWorldPosition(new V())
-      const offset = view.clone().sub(centre)
+      const centre = face.getWorldPosition(localOrigin)
+      const offset = localDir.subVectors(view, centre)
       const dist = -offset.z
-      if (dist < 0.04 || dist > 6 || offset.dot(forward) > (w + height) / 2) continue
+      if (dist < 0.04 || offset.lengthSq() > 12.25 || offset.dot(forward) >= 0) continue
       if (Math.abs(offset.x) > w / 2 + dist * 2.5) continue
       if (!started) {
         started = true
-        hidden.forEach((o) => (o.visible = false))
+        for (let i = 0; i < hidden.length; i++) {
+          visible[i] = hidden[i].visible
+          hidden[i].visible = false
+        }
         mirrorPlayer(true)
         r.shadowMap.autoUpdate = false
       }
@@ -5454,7 +5445,7 @@ function apartmentReflections(h) {
   } finally {
     if (started) {
       mirrorPlayer(false)
-      hidden.forEach((o, i) => (o.visible = visible[i]))
+      for (let i = 0; i < hidden.length; i++) hidden[i].visible = visible[i]
       r.shadowMap.autoUpdate = auto
       r.setRenderTarget(previous)
     }
@@ -5464,7 +5455,7 @@ function apartmentReflections(h) {
 // A low-resolution linear render supplies the diffused image on the panes.
 function glassView(h) {
   const g = h.glass,
-    dir = cam.getWorldDirection(new V())
+    dir = cam.getWorldDirection(rayDir)
   if (
     playerState.x > 11.85 ||
     playerState.z > 9.1 ||
@@ -5475,7 +5466,7 @@ function glassView(h) {
   if ((playerState.z > 6.5 && dir.z > 0.85) || (playerState.z < 0 && dir.z < -0.83)) return
   // The blurred texture can be reused between frames when the eye is still.
   const still = g.eye?.distanceToSquared(cam.position) < 0.00016 && g.dir.dot(dir) > 0.99998
-  const interval = still ? 0.125 : [0.095, 0.065, 0.033, 0.016][tier]
+  const interval = still ? 0.125 : [0.095, 0.065, 0.05, 0.033][tier]
   if (g.last >= 0 && clock - g.last < interval) return
   if (playerState.x > 5.9 && (playerState.x - 5.9) * dir.x > 1.1 && Math.abs(dir.x) > 0.87) return
   // Skip the second scene pass when both frosted surfaces lie behind the eye.
@@ -5499,8 +5490,8 @@ function glassView(h) {
     r.setRenderTarget(g.rt)
     r.clear()
     r.render(h.scene, cam)
-    ;(g.eye ??= new V()).copy(cam.position)
-    ;(g.dir ??= new V()).copy(dir)
+    g.eye.copy(cam.position)
+    g.dir.copy(dir)
     g.last = clock
   } finally {
     r.setRenderTarget(prev)

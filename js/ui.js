@@ -176,6 +176,8 @@ function refreshMenu() {
     else el.value = prefs[id]
     reflectRange(id)
   }
+  $('shadows').disabled = prefs.quality < 2
+  $('shadows').checked = prefs.quality >= 2 && prefs.shadows
   for (const id in channelLabels) reflectMute(id)
   refreshKeys()
 }
@@ -719,7 +721,7 @@ function createPreferences() {
       prefs[id] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value
       if (id === 'crouch' || id === 'mode') resetDuck()
       reflectRange(id)
-      settings()
+      if (id !== 'cutscenes') settings()
       if (id === 'mode') refreshKeys()
       savePreferences()
     }

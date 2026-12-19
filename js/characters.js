@@ -33,6 +33,11 @@ const uniforms = {
 }
 
 const fabric = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 })
+// Preview rigs may be detached from every scene during context loss.
+export function releaseTextile() {
+  fabric.map?.dispose()
+  fabric.dispose()
+}
 export function textile(size) {
   if (fabric.map?.image.width === size) return
   const canvas = document.createElement('canvas')

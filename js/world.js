@@ -386,19 +386,54 @@ function bar(x, y, z, X, Y, Z, s, m) {
 
 const instancePaint = new T.MeshStandardMaterial({ roughness: 0.72 })
 
+// Shared primitives stay instanced. Fold the remaining static UV-sized
+// boxes into a single indexed buffer per finish within this culling cell.
+function mergeShell(g, bins, inv) {
+  const finishes = new Map()
+  for (const [key, list] of Object.entries(bins)) {
+    const o = list[0]
+    if (
+      list.length > 32 ||
+      !o.geometry.index ||
+      o.geometry.attributes.position.count !== 24 ||
+      !o.material.bumpMap
+    )
+      continue
+    if (!finishes.has(o.material)) finishes.set(o.material, [])
+    finishes.get(o.material).push(key)
+  }
+  const matrix = new T.Matrix4()
+  for (const [material, keys] of finishes) {
+    if (keys.length < 2) continue
+    const parts = keys.flatMap((key) => bins[key])
+    for (const key of keys) delete bins[key]
+    const data = parts.map((o) =>
+      o.geometry.clone().applyMatrix4(matrix.multiplyMatrices(inv, o.matrixWorld)),
+    )
+    const merged = new T.Mesh(T.mergeGeometries(data), material)
+    merged.receiveShadow = true
+    merged.castShadow = true
+    merged.userData.move = true
+    for (const part of parts) part.removeFromParent()
+    g.add(merged)
+  }
+}
+
 function batch(g) {
   g.updateWorldMatrix(true, true)
   let inv = g.matrixWorld.clone().invert(),
     bins = {}
   g.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh || o.userData.move) return
-    if (o.material.transparent && o.material !== passengerGlass) return
+    if (o.material.transparent && o.material !== passengerGlass && !o.material.userData.spot) return
     const paint = o.userData.paint && (g === yard || g === arcade || g.parent === yard)
     // Separate small fittings so Ultra-Low can still cull them independently.
     const small = paint && g.parent === yard && Math.max(o.scale.x, o.scale.y, o.scale.z) < 1.6
     const key = o.geometry.id + (small ? '-detail' : '') + '-' + (paint ? 'paint' : o.material.id)
     ;(bins[key] ??= []).push(o)
   })
+  if (g === yard || g === arcade || g.parent === yard) mergeShell(g, bins, inv)
+  const matrix = new T.Matrix4()
   for (let [key, a] of Object.entries(bins)) {
     if (a.length < 2) continue
     let mesh = new T.InstancedMesh(
@@ -407,16 +442,28 @@ function batch(g) {
       a.length,
     )
     mesh.receiveShadow = true
+    mesh.castShadow = !mesh.material.transparent && (g === yard || g.parent === yard)
     a.forEach((o, i) => {
       if (mesh.material === instancePaint) mesh.setColorAt(i, o.material.color)
-      mesh.setMatrixAt(i, new T.Matrix4().multiplyMatrices(inv, o.matrixWorld))
+      mesh.setMatrixAt(i, matrix.multiplyMatrices(inv, o.matrixWorld))
       o.removeFromParent()
     })
     g.add(mesh)
   }
 }
 
+// Only immutable finishes are shared. Switches, animated lights and
+// character shadows retain independent material state.
+const labels = new Map(),
+  spotMaterials = new Map(),
+  glows = new Map()
+const unitPlane = new T.PlaneGeometry(1, 1)
 function label(str, x, y, z, w, h, fg = '#f2e5ca', bg = '', lit = false) {
+  const key = [str, w, h, fg, bg, lit].join('|')
+  if (labels.has(key)) {
+    const [geometry, material] = labels.get(key)
+    return obj(geometry, material, x, y, z)
+  }
   let t = canvas(512, Math.max(64, Math.round((512 * h) / w)), (c, W, H) => {
     if (bg) {
       c.fillStyle = bg
@@ -432,7 +479,9 @@ function label(str, x, y, z, w, h, fg = '#f2e5ca', bg = '', lit = false) {
     ? new T.MeshBasicMaterial({ map: t, color: new T.Color(2, 2, 2) })
     : new T.MeshStandardMaterial({ map: t })
   m.alphaTest = 0.45
-  return obj(new T.PlaneGeometry(w, h), m, x, y, z)
+  const geometry = new T.PlaneGeometry(w, h)
+  labels.set(key, [geometry, m])
+  return obj(geometry, m, x, y, z)
 }
 
 function point(x, y, z, color, v, d) {
@@ -443,35 +492,39 @@ function point(x, y, z, color, v, d) {
 }
 
 function spot(x, y, z, w, h, col = 0, opacity = 0.8, vertical = false) {
-  let o = obj(
-    new T.PlaneGeometry(w, h),
-    new T.MeshBasicMaterial({
+  const key = col + '/' + opacity
+  if (!spotMaterials.has(key)) {
+    const material = new T.MeshBasicMaterial({
       map: shadow,
       color: col,
       transparent: true,
       depthWrite: false,
       opacity,
       blending: col ? T.AdditiveBlending : T.NormalBlending,
-    }),
-    x,
-    y,
-    z,
-  )
+    })
+    material.userData.spot = true
+    spotMaterials.set(key, material)
+  }
+  const o = obj(unitPlane, spotMaterials.get(key), x, y, z)
+  o.scale.set(w, h, 1)
   if (!vertical) o.rotation.x = -PI / 2
   return o
 }
 
 function halo(x, y, z, s, col) {
-  let o = new T.Sprite(
-    new T.SpriteMaterial({
-      map: shadow,
-      color: col,
-      blending: T.AdditiveBlending,
-      transparent: true,
-      opacity: 0.38,
-      depthWrite: false,
-    }),
-  )
+  if (!glows.has(col))
+    glows.set(
+      col,
+      new T.SpriteMaterial({
+        map: shadow,
+        color: col,
+        blending: T.AdditiveBlending,
+        transparent: true,
+        opacity: 0.38,
+        depthWrite: false,
+      }),
+    )
+  const o = new T.Sprite(glows.get(col))
   drawing.root.add(o)
   o.position.set(x, y, z)
   o.scale.set(s, s, 1)
@@ -776,7 +829,7 @@ function cabinMirror(X, Z, angle, w, h) {
     mould(0, 0, 0.014, w + 0.072, h + 0.072, 0.041, 0.024, metal)
     // Reuse the bundled composer's render-target type. No new imports.
     const rt = comp.renderTarget1.clone()
-    rt.setSize(auto ? 192 : 384, auto ? 160 : 320)
+    rt.setSize(256, 214)
     const silver = new T.MeshBasicMaterial({ map: rt.texture, color: 0xb1b5b1 })
     silver.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -800,28 +853,41 @@ function cabinMirror(X, Z, angle, w, h) {
   })
 }
 
-let reflectedPhone = false
+let mirrorObjects
+const mirrorVisibility = []
+let reflectedPhone = false,
+  lastReflection = -Infinity
+const mirrorCentre = new V(),
+  mirrorOffset = new V(),
+  mirrorLook = new V()
+const sideNormal = new V(0, 0, 1),
+  backNormal = new V(-1, 0, 0)
 function reflectCabin() {
   const phone = playerState.equipped === 'phone' && phoneReflection()
   if (
     !cabin.visible ||
+    performance.now() - lastReflection < 33 ||
     (session.paused && (!phone || reflectedPhone)) ||
     (!riding() && (activeLift().open < 0.05 || playerState.x < 2 || Math.abs(local() - liftZ) > 1.5))
   )
     return
+  lastReflection = performance.now()
+  cam.getWorldDirection(mirrorLook)
   reflectedPhone = !!phone
   const target = r.getRenderTarget(),
     shadows = r.shadowMap.autoUpdate
-  const shown = [arms, sparkles, ...mirrors.map((m) => m.glass)]
-  const previous = shown.map((o) => o.visible)
-  shown.forEach((o) => (o.visible = false))
+  const shown = (mirrorObjects ??= [arms, sparkles, ...mirrors.map((m) => m.glass)])
+  for (let i = 0; i < shown.length; i++) {
+    mirrorVisibility[i] = shown[i].visible
+    shown[i].visible = false
+  }
   r.shadowMap.autoUpdate = false
   try {
     for (const { glass, rt, w, h, side } of mirrors) {
-      const centre = glass.getWorldPosition(new V())
-      const normal = side ? new V(0, 0, 1) : new V(-1, 0, 0)
-      const distance = cam.position.clone().sub(centre).dot(normal)
-      if (distance < 0.04) continue
+      const centre = glass.getWorldPosition(mirrorCentre)
+      const normal = side ? sideNormal : backNormal
+      const distance = mirrorOffset.subVectors(cam.position, centre).dot(normal)
+      if (distance < 0.04 || mirrorOffset.lengthSq() > 12.25 || mirrorOffset.dot(mirrorLook) >= 0) continue
       const eye = reflectionCam
       eye.position.copy(cam.position).addScaledVector(normal, -2 * distance)
       eye.rotation.set(0, side ? PI : PI / 2, 0)
@@ -847,7 +913,7 @@ function reflectCabin() {
   } finally {
     r.setRenderTarget(target)
     r.shadowMap.autoUpdate = shadows
-    shown.forEach((o, i) => (o.visible = previous[i]))
+    for (let i = 0; i < shown.length; i++) shown[i].visible = mirrorVisibility[i]
   }
 }
 
@@ -965,7 +1031,7 @@ function finish(base, kind, size) {
     slab = kind === 'cement',
     bark = kind === 'bark'
   if (!textures.has(kind)) {
-    const N = 1024,
+    const N = 512,
       channels = Array.from({ length: 3 }, () => new ImageData(N, N))
     const [albedo, height, rough] = channels.map((c) => c.data)
     const noise = new Float32Array(256 * 256).map(() => fleck() - 0.5)
@@ -988,17 +1054,19 @@ function finish(base, kind, size) {
         const i = (y * N + x) * 4,
           patch = field(x, y, 8),
           grit = field(x, y, 128),
-          n = fleck() - 0.5
+          // Average the four original grain samples per texel so the next
+          // seeded placements in the courtyard stay unchanged.
+          n = (fleck() + fleck() + fleck() + fleck()) * 0.25 - 0.5
         const stain = patch + 0.58 * field(x, y, 32) + 0.28 * grit
         let gray = 218 + stain * 46 + grit * 25 + n * 28,
           relief = 150 + stain * 20 + grit * 35 + n * 25,
           r = 216 + stain * 24 + n * 24
         if (masonry) {
           const row = Math.floor((y * 24) / N),
-            col = (x + 64 * (row % 2)) / 128,
+            col = (x * 8) / N + 0.5 * (row % 2),
             brickTone = noise[(Math.floor(col) % 8) + row * 8]
           const dx = Math.abs(col - Math.round(col)) * 128,
-            dy = (Math.abs((y * 24) / N - Math.round((y * 24) / N)) * N) / 24
+            dy = (Math.abs((y * 24) / N - Math.round((y * 24) / N)) * 1024) / 24
           const edge = clamp((Math.min(dx, dy) + grit * 1.9 + n * 1.7 - 1.6) / 2.2, 0, 1)
           gray = 151 + edge * (72 + brickTone * 42) + stain * 47 + n * 26
           relief = 64 + edge * (113 + brickTone * 16) + n * 16 + grit * 14
@@ -1011,7 +1079,7 @@ function finish(base, kind, size) {
           relief = 135 + (chip + stone * 51 + n * 75) * (1 - 0.67 * damp)
           r = clamp(243 - damp * 24 + grit * 9 + n * 12, 217, 255)
         } else if (slab) {
-          const seam = Math.min(x, y, N - x, N - y) < 3 + grit * 2
+          const seam = Math.min(x, y, N - x, N - y) < 1.5 + grit
           if (seam || n < -0.491) {
             gray -= 49
             relief -= seam ? 71 : 36
@@ -1040,6 +1108,7 @@ function finish(base, kind, size) {
         if (i) t.colorSpace = T.NoColorSpace
         if (paving) {
           const c = t.image.getContext('2d')
+          c.scale(N / 1024, N / 1024)
           let state = 527
           const next = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296
           for (let j = 0; j < 6; j++) {
@@ -2209,7 +2278,7 @@ function trafficLane(side) {
   }
   const total = lengths[count],
     wrap = (s) => ((s % total) + total) % total
-  function sample(distance) {
+  function sample(distance, out) {
     const d = wrap(distance)
     let i = 0,
       j = count
@@ -2223,7 +2292,11 @@ function trafficLane(side) {
       l = lengths[i + 1] - lengths[i],
       dx = (b[0] - a[0]) / l,
       dz = (b[1] - a[1]) / l
-    return { x: a[0] + dx * (d - lengths[i]), z: a[1] + dz * (d - lengths[i]), dx, dz }
+    out.x = a[0] + dx * (d - lengths[i])
+    out.z = a[1] + dz * (d - lengths[i])
+    out.dx = dx
+    out.dz = dz
+    return out
   }
   function nearest(x, z) {
     let best = Infinity,
@@ -2449,6 +2522,7 @@ function setTrafficLevel() {
       const d = lane.wrap(start + (lane.total * (j + (j ? Math.sin(j * 3.75 + i) * 0.14 : 0))) / count)
       Object.assign(u, {
         d,
+        pos: u.pos ?? {},
         v: u.cruise,
         spin: 0,
         station: lane.halts.findIndex((h) => h > d),
@@ -2475,16 +2549,21 @@ function inTraffic(X, Z) {
   )
 }
 
+// Position stays on the vehicle for collision tests. Only two additional
+// samples are needed at a time for braking and wheelbase orientation.
+const frontSample = {},
+  rearSample = {}
 function driveTraffic(dt) {
   for (const lane of lanes) {
     const { units, sample, wrap } = lane
     for (let left = dt; left > 1e-6; left -= 0.04) {
       const step = Math.min(left, 0.04)
-      for (const [i, u] of units.entries()) {
+      for (let i = 0; i < units.length; i++) {
+        const u = units[i]
         const next = units[(i + 1) % units.length],
           gap = wrap(next.d - u.d) - u.half - next.half - 3
-        const ahead = sample(u.d + 12),
-          pos = sample(u.d)
+        const ahead = sample(u.d + 12, frontSample),
+          pos = sample(u.d, u.pos)
         const corner = 1 - (pos.dx * ahead.dx + pos.dz * ahead.dz)
         let target = Math.min(
           u.cruise,
@@ -2526,11 +2605,13 @@ function driveTraffic(dt) {
       }
     }
     for (const u of units) {
-      const p = (u.pos = sample(u.d))
-      u.body.visible = yard.visible && Math.hypot(p.x - cam.position.x, p.z - cam.position.z) < cam.far + 6
+      const p = sample(u.d, u.pos)
+      u.body.visible =
+        yard.visible &&
+        Math.hypot(p.x - cam.position.x, p.z - cam.position.z) < Math.min(cam.far, presets[tier].radius) + 6
       if (!u.body.visible) continue
-      const a = sample(u.d - u.half * 0.64),
-        b = sample(u.d + u.half * 0.64)
+      const a = sample(u.d - u.half * 0.64, rearSample),
+        b = sample(u.d + u.half * 0.64, frontSample)
       u.body.position.set(p.x, 0, p.z)
       u.body.rotation.y = Math.atan2(a.x - b.x, a.z - b.z)
       for (const wheel of u.wheels) wheel.rotation.x = u.spin
@@ -2542,7 +2623,19 @@ function driveTraffic(dt) {
 function trackTexture(tex) {
   if (!tex?.isCanvasTexture) return
   const src = tex.source
-  if (!sources.has(src)) sources.set(src, { original: tex.image, views: new Set() })
+  if (!sources.has(src)) {
+    // Keep only the highest usable resolution for subsequent quality changes.
+    let original = tex.image
+    const scale = 512 / Math.max(original.width, original.height)
+    if (scale < 1) {
+      const small = document.createElement('canvas')
+      small.width = Math.max(1, Math.round(original.width * scale))
+      small.height = Math.max(1, Math.round(original.height * scale))
+      small.getContext('2d').drawImage(original, 0, 0, small.width, small.height)
+      original = small
+    }
+    sources.set(src, { original, views: new Set() })
+  }
   sources.get(src).views.add(tex)
 }
 
@@ -2554,8 +2647,7 @@ function applyQuality() {
   for (const o of qualityExtras) o.visible = tier > 0
   for (const [o, count] of foliageCounts) o.count = tier === 0 ? Math.ceil(count * 0.66) : count
   for (const [src, { original, views }] of sources) {
-    const limit = original.dataset?.terrain ? presets[tier].terrain : cap
-    const scale = Math.min(1, limit / Math.max(original.width, original.height))
+    const scale = Math.min(1, cap / Math.max(original.width, original.height))
     const w = Math.max(1, Math.round(original.width * scale)),
       h = Math.max(1, Math.round(original.height * scale))
     if (src.data.width === w && src.data.height === h) continue
@@ -2576,15 +2668,15 @@ function applyQuality() {
   }
   for (const light of [moon, beam]) {
     const shadow = light.shadow,
-      size = tier === 3 ? 2048 : 1024
-    if (shadow.map && (!prefs.shadows || shadow.mapSize.x !== size)) {
+      size = tier === 3 ? 1024 : 512
+    if (shadow.map && (!r.shadowMap.enabled || shadow.mapSize.x !== size)) {
       shadow.map.dispose()
       shadow.map = null
     }
     shadow.mapSize.set(size, size)
     shadow.needsUpdate = true
   }
-  beam.castShadow = playerState.torch && prefs.shadows
+  beam.castShadow = false
   drawing.lastShadow = ''
   setTrafficLevel()
   skyDome.scale.setScalar(cam.far * 0.94)
@@ -3212,6 +3304,7 @@ async function buildWorld(progress) {
 
   box(0.205, 2.237, 0, 0.1, 0.15, 2.2, black)
 
+  mirrorObjects = null
   mirrors = []
   reflectionCam = new T.PerspectiveCamera()
 
@@ -3557,7 +3650,10 @@ async function buildWorld(progress) {
   bark25 = finish(0x584735, 'bark', 2.45)
   birchBark = new T.MeshStandardMaterial({
     roughness: 0.94,
-    map: canvas(256, 1024, (c, w, h) => {
+    map: canvas(128, 512, (c) => {
+      const w = 256,
+        h = 1024
+      c.scale(0.5, 0.5)
       c.fillStyle = '#d5d4c6'
       c.fillRect(0, 0, w, h)
       for (let i = 0; i < 860; i++) {
@@ -4701,7 +4797,6 @@ async function buildWorld(progress) {
       }
       c.putImageData(pixels, 0, 0)
     })
-    groundMap.image.dataset.terrain = 'true'
     const streetGrain = tarmac.bumpMap.clone()
     streetGrain.repeat.set(69, 69)
     const streetRough = tarmac.roughnessMap.clone()
@@ -4723,7 +4818,7 @@ async function buildWorld(progress) {
     // The street plan doubles as a material mask. Preserve the playing field,
     // road paint and paths, and swap all three PBR channels over grass.
     const turf = Array.from({ length: 3 }, (_, i) => {
-      const t = canvas(1024, 1024, () => {})
+      const t = canvas(512, 512, () => {})
       t.wrapS = t.wrapT = T.RepeatWrapping
       if (i) t.colorSpace = T.NoColorSpace
       return t
@@ -4731,6 +4826,7 @@ async function buildWorld(progress) {
     {
       const [c, b, r] = turf.map((t) => t.image.getContext('2d'))
       const paint = (ctx, color) => {
+        ctx.scale(0.5, 0.5)
         ctx.fillStyle = color
         ctx.fillRect(0, 0, 1024, 1024)
       }
@@ -4758,20 +4854,20 @@ async function buildWorld(progress) {
         [117, 128, 73],
         [97, 79, 49],
       ]
-      const sod = c.getImageData(0, 0, 1024, 1024)
+      const sod = c.getImageData(0, 0, 512, 512)
       for (const color of colors)
-        for (let i = 0; i < 5900; i++) {
-          const x = dice() * 1024,
-            y = dice() * 1024,
-            d = 4 + dice() * 15,
-            f = 4 * Math.sin(x / 72 + y / 41) + dice() * 10 - 5
+        for (let i = 0; i < 2950; i++) {
+          const x = dice() * 512,
+            y = dice() * 512,
+            d = 2 + dice() * 7.5,
+            f = 2 * Math.sin(x / 36 + y / 20.5) + dice() * 5 - 2.5
           for (let j = 0; j < d; j++) {
             const t = j / d,
               centre = x + f * t * (0.37 + 0.63 * t),
               u = Math.floor(centre),
-              v = (Math.floor(y) - j) & 1023
+              v = (Math.floor(y) - j) & 511
             for (let k = 0; k < 2; k++) {
-              const offset = (v * 1024 + ((u + k) & 1023)) * 4
+              const offset = (v * 512 + ((u + k) & 511)) * 4
               const alpha = (0.89 - 0.45 * t) * (1 - Math.abs(centre - u - k) * 0.8)
               for (let ch = 0; ch < 3; ch++)
                 sod.data[offset + ch] += (color[ch] - sod.data[offset + ch]) * alpha
@@ -4791,7 +4887,7 @@ async function buildWorld(progress) {
         }
       }
       b.filter = 'grayscale(100%) contrast(160%) brightness(165%)'
-      b.drawImage(c.canvas, 0, 0)
+      b.drawImage(c.canvas, 0, 0, 1024, 1024)
       b.filter = 'none'
       for (let i = 0; i < 51; i++) {
         const x = dice() * 1024,
@@ -5988,6 +6084,13 @@ async function buildWorld(progress) {
   batch(yard)
 
   drawing.root = scene
+}
+
+export function releaseWorldTargets() {
+  // Includes terrain samplers bound through shader uniforms.
+  if (sources) for (const { views } of sources.values()) for (const tex of views) tex.dispose()
+  if (mirrors) for (const { rt } of mirrors) rt.dispose()
+  lastReflection = -Infinity
 }
 
 function prepareDetails() {

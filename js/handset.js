@@ -101,7 +101,8 @@ export function handset(canvas, camera) {
   for (const [m, meshes] of bins) part(T.mergeGeometries(meshes), m, 0, 0, 0)
   const texture = new T.CanvasTexture(canvas)
   texture.colorSpace = T.SRGBColorSpace
-  texture.anisotropy = 4
+  texture.generateMipmaps = false
+  texture.minFilter = texture.magFilter
   const screen = part(
     new T.PlaneGeometry(390, 800),
     // The unlit display multiplies linear RGB before bloom (threshold 0.86).
@@ -115,6 +116,22 @@ export function handset(canvas, camera) {
     0,
     0,
   )
+  // Keep the large screen upload independent of the clock and live video.
+  const layer = document.createElement('canvas')
+  layer.width = 250
+  layer.height = 512
+  const status = new T.CanvasTexture(layer)
+  status.colorSpace = T.SRGBColorSpace
+  status.generateMipmaps = false
+  status.minFilter = status.magFilter
+  const labels = screen.material.clone()
+  labels.map = status
+  labels.transparent = true
+  labels.alphaTest = 0
+  labels.depthWrite = false
+  part(screen.geometry, labels, 0, 0, 0.3)
+  const video = part(new T.PlaneGeometry(112, 74), screen.material.clone(), 121, -180, 0.2)
+  video.visible = false
   // Reserve near depth for the held objects, so a nearby wall cannot cut
   // through them. Keep the world's colour buffer and normal mirror depth.
   const hooks = new Map()
@@ -132,6 +149,8 @@ export function handset(canvas, camera) {
   }
   return {
     texture,
+    video,
+    status,
     rig,
     update(progress, clock) {
       rig.visible = progress > 0.38
